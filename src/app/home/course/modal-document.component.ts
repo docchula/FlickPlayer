@@ -19,7 +19,7 @@ import {markedWithMath, renderMath} from './markdown-math';
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 const PRINT_FRAME_ID = '__transcript_pdf_frame__';
 const MATH_CSS_RE = /katex|mjx-|mathjax/i;
-const RELATIVE_URL_RE = /url\((['"]?)(?!data:\vert{}https?:\vert{}\/\/)([^)'"]+)\1\)/g;
+const RELATIVE_URL_RE = /url\((['"]?)(?!data:|https?:|\/\/)([^)'"]+)\1\)/g;
 const HTML_ESCAPE: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
 
 const PRINT_FONTS_LINK =
@@ -59,6 +59,16 @@ export function stripFrontmatter(markdown: string): string {
 
 const unquote = (value: string | undefined) => value?.trim().replace(/^(["'])(.*)\1$/, '$2') || null;
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, ch => HTML_ESCAPE[ch]);
+
+const formatTimestamp = (date = new Date()) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const offset = -date.getTimezoneOffset();
+    const sign = offset >= 0 ? '+' : '-';
+    const abs = Math.abs(offset);
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+        `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+        `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+};
 
 // Reads the AI model names from the frontmatter without a full YAML parser (only two simple scalar fields are needed).
 export function extractModels(markdown: string): {transcription: string | null, article: string | null} {
@@ -273,6 +283,13 @@ export class ModalDocumentComponent implements OnInit {
         const title = (this.video?.title || 'Transcript').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Transcript';
         const {transcription, article} = this.models();
         const modelText = [transcription, article].filter(Boolean).join(' · ');
+        const printedAt = formatTimestamp();
+
+        const metaRows = [
+            this.video && `<div><strong>Lecture:</strong> ${escapeHtml(this.video.title ?? '')}</div>`,
+            this.video && `<div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>`,
+            `<div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>`,
+        ].filter(Boolean).join('');
 
         const bodyHtml = [
             `<div class="ai-disclaimer">
@@ -281,10 +298,7 @@ export class ModalDocumentComponent implements OnInit {
                 It is based only on the speech in the recording, not the visuals, so diagrams, slides and other important information shown on screen may be missing.
                 It is not a substitute for the lecture or official course materials. Please verify important information.
             </div>`,
-            this.video && `<div class="lecture-meta">
-                <div><strong>Lecture:</strong> ${escapeHtml(this.video.title ?? '')}</div>
-                <div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>
-            </div>`,
+            `<div class="lecture-meta">${metaRows}</div>`,
             `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
             modelText && `<small class="ai-models">by ${escapeHtml(modelText)}</small>`,
         ].filter(Boolean).join('');
