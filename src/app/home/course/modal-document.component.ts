@@ -1,4 +1,4 @@
-import {afterNextRender, Component, signal, ElementRef, inject, Injector, Input, OnInit, ViewEncapsulation} from '@angular/core';
+import {afterNextRender, Component, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation} from '@angular/core';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
@@ -11,12 +11,41 @@ import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
-import {closeOutline, playOutline} from 'ionicons/icons';
+import {closeOutline, downloadOutline, playOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
 import {markedWithMath, renderMath} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+const PRINT_FRAME_ID = '__transcript_pdf_frame__';
+const MATH_CSS_RE = /katex|mjx-|mathjax/i;
+const RELATIVE_URL_RE = /url\((['"]?)(?!data:\vert{}https?:\vert{}\/\/)([^)'"]+)\1\)/g;
+const HTML_ESCAPE: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
+
+const PRINT_FONTS_LINK =
+    '<link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">';
+
+const PRINT_STYLES = `
+@page { size: A4; margin: 18mm 15mm; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
+body { font-family: 'Google Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11pt; line-height: 1.65; color: #1f2937; margin: 0; }
+.ai-disclaimer { font-size: 9pt; color: #4b5563; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+.lecture-meta { border-left: 4px solid #1976d2; padding-left: 12px; margin-bottom: 18px; font-size: 10.5pt; }
+h1 { font-size: 17pt; color: #111827; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin-top: 16px; page-break-after: avoid; }
+h2 { font-size: 13.5pt; color: #1e40af; margin: 18px 0 6px; page-break-after: avoid; }
+h3 { font-size: 11.5pt; color: #374151; margin: 12px 0 4px; page-break-after: avoid; }
+p, li { margin-bottom: 6px; }
+ul, ol { padding-left: 20px; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 10pt; page-break-inside: avoid; }
+th, td { border: 1px solid #d1d5db; padding: 6px 10px; text-align: left; }
+th { background: #f3f4f6; font-weight: 700; }
+blockquote { margin: 10px 0; padding: 6px 12px; border-left: 3px solid #9ca3af; background: #f9fafb; color: #4b5563; page-break-inside: avoid; }
+pre { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 4px; padding: 8px 10px; font-size: 9.5pt; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+code { background: #f3f4f6; padding: 1px 4px; border-radius: 3px; font-size: 9.5pt; }
+pre code { background: none; padding: 0; }
+img { max-width: 100%; height: auto; page-break-inside: avoid; }
+.ai-models { display: block; margin-top: 20px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.5pt; color: #6b7280; }
+`;
 
 export interface DocHeading {
     index: number; // position among the rendered h1-h3 elements
@@ -28,7 +57,8 @@ export function stripFrontmatter(markdown: string): string {
     return markdown.replace(FRONTMATTER, '');
 }
 
-const unquote =(value: string | undefined) => value?.trim().replace(/^(["'])(.*)\1$/, '$2') || null;
+const unquote = (value: string | undefined) => value?.trim().replace(/^(["'])(.*)\1$/, '$2') || null;
+const escapeHtml = (value: string) => value.replace(/[&<>"]/g, ch => HTML_ESCAPE[ch]);
 
 // Reads the AI model names from the frontmatter without a full YAML parser (only two simple scalar fields are needed).
 export function extractModels(markdown: string): {transcription: string | null, article: string | null} {
@@ -107,6 +137,70 @@ export async function confirmAiDisclaimer(alertController: AlertController): Pro
     return true;
 }
 
+// Copies only KaTeX / MathJax CSS rules (resolving relative font URLs) so math renders cleanly
+// in the print iframe without pulling in Ionic layout or dark-mode styles.
+function collectMathStyles(): string {
+    const chunks: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+        try {
+            const base = sheet.href || document.baseURI;
+            for (const {cssText} of Array.from(sheet.cssRules)) {
+                if (MATH_CSS_RE.test(cssText)) {
+                    chunks.push(cssText.replace(RELATIVE_URL_RE, (match, quote, path) => {
+                        try {
+                            return `url(${quote}${new URL(path, base).href}${quote})`;
+                        } catch {
+                            return match;
+                        }
+                    }));
+                }
+            }
+        } catch {
+            if (sheet.href && MATH_CSS_RE.test(sheet.href)) {
+                chunks.push(`@import url("${sheet.href}");`);
+            }
+        }
+    }
+    return chunks.join('\n');
+}
+
+function printHtml(title: string, bodyHtml: string) {
+    document.getElementById(PRINT_FRAME_ID)?.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = PRINT_FRAME_ID;
+    iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+
+    iframe.onload = async () => {
+        const win = iframe.contentWindow;
+        if (!win) {
+            iframe.remove();
+            return;
+        }
+        await Promise.race([
+            win.document.fonts?.ready,
+            new Promise(resolve => setTimeout(resolve, 1500)),
+        ]).catch(() => undefined);
+
+        win.addEventListener('afterprint', () => iframe.remove(), {once: true});
+        win.focus();
+        win.print();
+    };
+
+    iframe.srcdoc = `<!DOCTYPE html>
+        <html lang="th">
+            <head>
+                <meta charset="UTF-8">
+                <title>${escapeHtml(title)}</title>
+                ${PRINT_FONTS_LINK}
+                <style>${collectMathStyles()}\n${PRINT_STYLES}</style>
+            </head>
+        <body>${bodyHtml}</body>
+    </html>`;
+
+    document.body.appendChild(iframe);
+}
+
 @Component({
     selector: 'app-modal-document',
     templateUrl: 'modal-document.component.html',
@@ -128,7 +222,7 @@ export class ModalDocumentComponent implements OnInit {
     @Input() showWatchButton = false;
 
     constructor() {
-        addIcons({closeOutline, playOutline});
+        addIcons({closeOutline, downloadOutline, playOutline});
     }
 
     // Signals, so updates from the HTTP callback re-render the view under zoneless change detection.
@@ -168,6 +262,33 @@ export class ModalDocumentComponent implements OnInit {
                 this.loading.set(false);
             },
         });
+    }
+
+    downloadPdf() {
+        const markdownEl = this.host.nativeElement.querySelector<HTMLElement>('.markdown-body');
+        if (!markdownEl) {
+            return;
+        }
+
+        const title = (this.video?.title || 'Transcript').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Transcript';
+        const {transcription, article} = this.models();
+        const modelText = [transcription, article].filter(Boolean).join(' · ');
+
+        const bodyHtml = [
+            `<div class="ai-disclaimer">
+                <strong>AI makes mistakes.</strong>
+                This document was generated by AI from the lecture recording and may contain errors or omissions.
+                It is not a substitute for the lecture or official course materials. Please verify important information.
+            </div>`,
+            this.video && `<div class="lecture-meta">
+                <div><strong>Lecture:</strong> ${escapeHtml(this.video.title ?? '')}</div>
+                <div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>
+            </div>`,
+            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
+            modelText && `<small class="ai-models">by ${escapeHtml(modelText)}</small>`,
+        ].filter(Boolean).join('');
+
+        printHtml(title, bodyHtml);
     }
 
     // Collect h1-h3 for the outline. The sanitizer strips id attributes, so headings are looked up by index later.

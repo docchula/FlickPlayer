@@ -10,6 +10,11 @@
                     Watch video
                 </ion-button>
             }
+            @if (!loading() && !error() && html()) {
+                <ion-button (click)="downloadPdf()" aria-label="Download as PDF" title="Download / Save as PDF">
+                    <ion-icon slot="icon-only" name="download-outline"></ion-icon>
+                </ion-button>
+            }
             <ion-button (click)="close()" aria-label="Close" title="Close">
                 <ion-icon slot="icon-only" name="close-outline"></ion-icon>
             </ion-button>
