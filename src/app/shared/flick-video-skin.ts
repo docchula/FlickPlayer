@@ -1,6 +1,7 @@
 import '@videojs/html/video/skin';
 import '@videojs/html/ui/playback-rate-button';
 import {VideoSkinElement} from '@videojs/html/video';
+import Panzoom, {PanzoomObject} from '@panzoom/panzoom';
 
 /**
  * The default `<video-skin>` with a playback rate button next to the settings button, so the speed can be changed
@@ -108,8 +109,8 @@ const ZOOM_SLIDE_CONTROLS = `
 <span>Zoom to slide</span>
 </media-tooltip>`;
 
+const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
 const ZOOM_SLIDE_STYLES = `
-.media-container > slot::slotted([data-zoom-slide]) { transform: scale(1.5); transform-origin: 100% 50%; }
 .video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
 `;
 
@@ -129,6 +130,8 @@ interface ControlsStore {
 
 export class FlickVideoSkinElement extends VideoSkinElement {
     static override template = createTemplate();
+    #panzoom: PanzoomObject | null = null;
+    #zoomAbort: AbortController | null = null;
 
     constructor() {
         super();
@@ -138,10 +141,18 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
         this.shadowRoot!.getElementById('flick-zoom-slide-trigger')!.addEventListener('click', () => {
-            this.#mediaElement()?.toggleAttribute('data-zoom-slide');
-            this.#syncZoomButton();
+            const media = this.#mediaElement();
+            if (!this.#panzoom || !media) return;
+            if (this.#panzoom.getScale() > 1) this.#panzoom.reset({animate: false, contain: undefined});
+            else this.#panzoom.zoom(1.5, {animate: false, focal: {x: 0.75 * media.clientWidth, y: 0}});
+            this.#syncZoomState();
         });
-        this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#syncZoomButton());
+        this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#attachZoom());
+        this.addEventListener('wheel', (event) => {
+            if (!this.#panzoom || !(event.ctrlKey || event.metaKey)) return;
+            if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
+            this.#panzoom.zoomWithWheel(event);
+        }, {passive: false});
 
         // While paused, video.js treats the controls as visible, so its touch tap always hides them (again). When they
         // are hidden by PAUSED_IDLE_STYLES, take that tap over and show the controls instead. Listening on the shadow
@@ -166,16 +177,58 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         }
     }
 
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#attachZoom();
+    }
+
+    override disconnectedCallback() {
+        this.detachZoom();
+        super.disconnectedCallback();
+    }
+
+    detachZoom() {
+        const media = this.#mediaElement() as HTMLElement | null;
+        this.#zoomAbort?.abort();
+        this.#zoomAbort = null;
+        this.#panzoom?.resetStyle();
+        this.#panzoom?.destroy();
+        this.#panzoom = null;
+        if (media) media.style.transform = '';
+        this.#syncZoomState();
+    }
+
     #mediaElement(): Element | null {
         return (this.shadowRoot!.querySelector('slot:not([name])') as HTMLSlotElement | null)?.assignedElements()[0] ?? null;
     }
 
-    #syncZoomButton() {
-        const zoomed = !!this.#mediaElement()?.hasAttribute('data-zoom-slide');
+    #attachZoom() {
+        this.detachZoom();
+        const media = this.#mediaElement() as HTMLElement | null;
+        if (!media?.isConnected || media.tagName === 'YOUTUBE-VIDEO') return;
+        this.#zoomAbort = new AbortController();
+        this.#panzoom = Panzoom(media, {
+            contain: 'outside', minScale: 1, maxScale: 4, panOnlyWhenZoomed: true, touchAction: 'pan-y', cursor: '',
+            handleStartEvent: (event) => {
+                if ((event as PointerEvent).pointerType === 'mouse' && (this.#panzoom?.getScale() ?? 1) > 1) event.preventDefault();
+            },
+        });
+        for (const type of ['panzoomzoom', 'panzoomreset'] as const) {
+            media.addEventListener(type, () => this.#syncZoomState(), {signal: this.#zoomAbort.signal});
+        }
+        this.#syncZoomState();
+    }
+
+    #syncZoomState() {
+        const zoomed = (this.#panzoom?.getScale() ?? 1) > 1;
+        this.#panzoom?.setOptions({touchAction: zoomed ? 'none' : 'pan-y'});
         const label = zoomed ? 'Show whole video' : 'Zoom to slide';
-        const button = this.shadowRoot!.getElementById('flick-zoom-slide-trigger');
-        button?.setAttribute('aria-pressed', String(zoomed));
-        button?.setAttribute('aria-label', label);
+        const button = this.shadowRoot!.getElementById('flick-zoom-slide-trigger') as HTMLButtonElement | null;
+        if (button) {
+            button.disabled = !this.#panzoom;
+            button.setAttribute('aria-pressed', String(zoomed));
+            button.setAttribute('aria-label', label);
+        }
         const tip = this.shadowRoot!.querySelector('media-tooltip[trigger="flick-zoom-slide-trigger"] span');
         if (tip) tip.textContent = label;
     }
