@@ -11,6 +11,9 @@
                 </ion-button>
             }
             @if (!loading() && !error() && html()) {
+                <ion-button (click)="copyText()" [attr.aria-label]="copied() ? 'Copied' : 'Copy text'" [title]="copied() ? 'Copied' : 'Copy text'">
+                    <ion-icon slot="icon-only" [name]="copied() ? 'checkmark-outline' : 'copy-outline'"></ion-icon>
+                </ion-button>
                 <ion-button (click)="printPdf()" aria-label="Print" title="Print / Save as PDF">
                     <ion-icon slot="icon-only" name="print-outline"></ion-icon>
                 </ion-button>
@@ -31,7 +34,7 @@
         </ion-note>
     }
     @if (video) {
-        <div style="border-left: 4px solid #1976d2; padding-left: 1rem;">
+        <div class="lecture-meta" style="border-left: 4px solid #1976d2; padding-left: 1rem;">
             <span style="font-weight: bold">Lecture:</span> {{ video.title }}<br/>
             <span style="font-weight: bold">Instructor:</span> {{ video.lecturer }}
         </div>

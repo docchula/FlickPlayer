@@ -9,6 +9,15 @@ ion-modal.modal-document {
     --max-height: 100%;
 }
 
+.markdown-body,
+.lecture-meta {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+
+    * { -webkit-touch-callout: default; }
+}
+
 .markdown-body {
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -71,6 +80,21 @@ ion-modal.modal-document {
         margin-left: 0;
         padding-left: 1rem;
         border-left: 4px solid var(--ion-color-step-300, #ccc);
+    }
+
+    .diagram-save-btn {
+        display: inline-flex;
+        align-items: center;
+        margin-top: 0.5rem;
+        padding: 0.45rem 0.75rem;
+        border: 1px solid var(--ion-color-step-300, #ccc);
+        border-radius: 6px;
+        background: var(--ion-background-color, #fff);
+        color: var(--ion-text-color, inherit);
+        font-size: 0.85rem;
+        cursor: pointer;
+        -webkit-user-select: none;
+        user-select: none;
     }
 }
 

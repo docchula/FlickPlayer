@@ -1,4 +1,4 @@
-import {afterNextRender, Component, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation} from '@angular/core';
+import {afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation} from '@angular/core';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
@@ -11,8 +11,9 @@ import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
-import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
+import {checkmarkOutline, closeOutline, copyOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
+import {attachDiagramSaveButtons} from './diagram-export';
 import {markedWithMath, renderMath} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
@@ -211,6 +212,33 @@ function printHtml(title: string, bodyHtml: string) {
     document.body.appendChild(iframe);
 }
 
+function extractReadableText(root: HTMLElement): string {
+    const buttons = Array.from(root.querySelectorAll<HTMLElement>('.diagram-save-btn'));
+    const prev = buttons.map(b => b.style.display);
+    buttons.forEach(b => b.style.display = 'none');
+    try {
+        return (root.innerText || root.textContent || '').trim();
+    } finally {
+        buttons.forEach((b, i) => b.style.display = prev[i]);
+    }
+}
+
+function selectAndCopyElement(el: HTMLElement): boolean {
+    const selection = window.getSelection();
+    if (!selection) {
+        return false;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+        return typeof document.execCommand === 'function' && document.execCommand('copy');
+    } catch {
+        return false;
+    }
+}
+
 @Component({
     selector: 'app-modal-document',
     templateUrl: 'modal-document.component.html',
@@ -224,6 +252,7 @@ export class ModalDocumentComponent implements OnInit {
     private modalCtrl = inject(ModalController);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
     private injector = inject(Injector);
+    private copyTimer?: ReturnType<typeof setTimeout>;
 
     @Input() video: Pick<Lecture, 'id' | 'title' | 'lecturer'>;
     // Section to scroll to once loaded, as `Title > Heading > Subheading` (from a search hit).
@@ -232,7 +261,8 @@ export class ModalDocumentComponent implements OnInit {
     @Input() showWatchButton = false;
 
     constructor() {
-        addIcons({closeOutline, playOutline, printOutline});
+        addIcons({checkmarkOutline, closeOutline, copyOutline, playOutline, printOutline});
+        inject(DestroyRef).onDestroy(() => clearTimeout(this.copyTimer));
     }
 
     // Signals, so updates from the HTTP callback re-render the view under zoneless change detection.
@@ -243,6 +273,7 @@ export class ModalDocumentComponent implements OnInit {
     models = signal<{transcription: string | null, article: string | null}>({transcription: null, article: null});
     headings = signal<DocHeading[]>([]);
     activeHeading = signal(-1);
+    copied = signal(false);
 
     ngOnInit() {
         this.manService.getVideo(String(this.video.id)).subscribe({
@@ -260,6 +291,7 @@ export class ModalDocumentComponent implements OnInit {
                     // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
+                        attachDiagramSaveButtons(this.host.nativeElement, this.video?.title || 'Diagram');
                         if (target !== null) {
                             this.scrollWhenShown(target);
                         }
@@ -272,6 +304,22 @@ export class ModalDocumentComponent implements OnInit {
                 this.loading.set(false);
             },
         });
+    }
+
+    async copyText() {
+        const markdownEl = this.host.nativeElement.querySelector<HTMLElement>('.markdown-body');
+        if (!markdownEl) {
+            return;
+        }
+        const text = extractReadableText(markdownEl);
+        const ok = (navigator.clipboard?.writeText
+            ? await Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => true, () => false)
+            : false) || selectAndCopyElement(markdownEl);
+        if (ok) {
+            this.copied.set(true);
+            clearTimeout(this.copyTimer);
+            this.copyTimer = setTimeout(() => this.copied.set(false), 2000);
+        }
     }
 
     printPdf() {
@@ -291,6 +339,10 @@ export class ModalDocumentComponent implements OnInit {
             `<div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>`,
         ].filter(Boolean).join('');
 
+        const printBody = document.createElement('div');
+        printBody.innerHTML = markdownEl.innerHTML;
+        printBody.querySelectorAll('.diagram-save-btn').forEach(btn => btn.remove());
+
         const bodyHtml = [
             `<div class="ai-disclaimer">
                 <strong>AI makes mistakes.</strong>
@@ -299,7 +351,7 @@ export class ModalDocumentComponent implements OnInit {
                 It is not a substitute for the lecture or official course materials. Please verify important information.
             </div>`,
             `<div class="lecture-meta">${metaRows}</div>`,
-            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
+            `<div class="markdown-body">${printBody.innerHTML}</div>`,
             modelText && `<small class="ai-models">by ${escapeHtml(modelText)}</small>`,
         ].filter(Boolean).join('');
 
