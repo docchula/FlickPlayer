@@ -257,7 +257,7 @@ export class ModalDocumentComponent implements OnInit {
                     // Set before rendering: changing it in the render callback below would trip Angular's
                     // ExpressionChangedAfterItHasBeenChecked check.
                     this.activeHeading.set(target ?? (parsed.headings.length ? 0 : -1));
-                    // The math and timestamp placeholders only exist in the DOM once the sanitized HTML has been rendered.
+                    // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
                         renderTimestamps(this.host.nativeElement, seconds => this.seek(seconds));
