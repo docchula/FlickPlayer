@@ -214,10 +214,12 @@ describe('ManService', () => {
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {course: null, streamKey: 'secret'}});
         });
 
-        it('appends the stream key to the thumbnail track and leaves a missing track null', done => {
+        it('appends the stream key to the thumbnail and subtitle tracks and leaves missing tracks null', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
                 expect(result.lectures['1'].thumbnail_track).toBe('https://flick-streamer.docchula.com/videos/e-learning/m.vtt?key=a%2Bb');
+                expect(result.lectures['1'].subtitle_track).toBe('https://flick-man-app.docchula.com/api/v1/subtitles/1.vtt?key=a%2Bb');
                 expect(result.lectures['2'].thumbnail_track).toBeNull();
+                expect(result.lectures['2'].subtitle_track).toBeNull();
                 done();
             });
 
@@ -228,8 +230,8 @@ describe('ManService', () => {
                     course: {
                         id: '42', category: '1st year', name: 'Anatomy',
                         videos: [
-                            {...video, id: '1', thumbnail_track: 'https://flick-streamer.docchula.com/videos/e-learning/m.vtt'},
-                            {...video, id: '2', thumbnail_track: null},
+                            {...video, id: '1', thumbnail_track: 'https://flick-streamer.docchula.com/videos/e-learning/m.vtt', subtitle_track: 'https://flick-man-app.docchula.com/api/v1/subtitles/1.vtt'},
+                            {...video, id: '2', thumbnail_track: null, subtitle_track: null},
                         ],
                     },
                 },

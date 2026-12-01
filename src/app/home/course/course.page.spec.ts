@@ -184,6 +184,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
         videoSkinElement: {nativeElement: HTMLElement};
         videoPlayerElement: {nativeElement: HTMLElement};
         seekThumbnails: { remove(): void } | null;
+        subtitleBlobUrl: string | null;
         currentVideo: Partial<Lecture>;
         expectVideoTimeJump: boolean;
         isEvaluated: boolean;
@@ -191,6 +192,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
         detachMedia: () => void;
         attachMedia: (sources: Lecture['sources'], thumbnailSources?: Lecture['sources']) => Promise<void>;
         showSeekThumbnails: (sources: Lecture['sources'], duration: number | undefined) => void;
+        showSubtitles: (media: HTMLMediaElement, signal: AbortSignal) => void;
         updatePlayRecord: jasmine.Spy;
         openEvaluationModal: jasmine.Spy;
         logMediaNotSupported: jasmine.Spy;
@@ -206,6 +208,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             videoSkinElement: {nativeElement: document.createElement('div')},
             videoPlayerElement: {nativeElement: document.createElement('div')},
             seekThumbnails: null,
+            subtitleBlobUrl: null,
             currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: null, video_id: 1}},
             expectVideoTimeJump: true,
             isEvaluated: false,
@@ -213,6 +216,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             detachMedia: proto.detachMedia,
             attachMedia: proto.attachMedia,
             showSeekThumbnails: proto.showSeekThumbnails,
+            showSubtitles: proto.showSubtitles,
             updatePlayRecord: jasmine.createSpy('updatePlayRecord'),
             openEvaluationModal: jasmine.createSpy('openEvaluationModal'),
             logMediaNotSupported: jasmine.createSpy('logMediaNotSupported'),
@@ -347,6 +351,61 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             label: 'thumbnails',
             src: 'https://example.com/videos/e-learning/m.vtt?key=k',
         });
+    });
+
+    it('fetches AI subtitles as a blob track when present and revokes it on detach', async () => {
+        const ctx = createMediaContext();
+        ctx.currentVideo.subtitle_track = 'https://example.com/api/v1/subtitles/1.vtt?key=k';
+        const fetchSpy = spyOn(window, 'fetch').and.resolveTo({
+            ok: true,
+            blob: () => Promise.resolve(new Blob(['WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nสวัสดี\n'])),
+        } as unknown as Response);
+        spyOn(URL, 'createObjectURL').and.returnValue('blob:https://example.com/sub-1');
+        const revokeSpy = spyOn(URL, 'revokeObjectURL');
+
+        await ctx.attachMedia([{type: 'video/mp4', src: 'https://example.com/a.mp4', server: null}]);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy.calls.mostRecent().args[0]).toBe('https://example.com/api/v1/subtitles/1.vtt?key=k');
+        const track = ctx.media!.querySelector('track')!;
+        expect(track).not.toBeNull();
+        expect(track.kind).toBe('subtitles');
+        expect(track.label).toBe('ไทย (AI)');
+        expect(track.srclang).toBe('th');
+        expect(track.src).toBe('blob:https://example.com/sub-1');
+        expect(track.default).toBeFalse();
+
+        ctx.detachMedia();
+        expect(revokeSpy).toHaveBeenCalledWith('blob:https://example.com/sub-1');
+        expect(ctx.subtitleBlobUrl).toBeNull();
+    });
+
+    it('skips subtitles when absent and ignores a stale fetch after detach', async () => {
+        const ctx = createMediaContext();
+        const fetchSpy = spyOn(window, 'fetch');
+        await ctx.attachMedia([{type: 'video/mp4', src: 'https://example.com/a.mp4', server: null}]);
+        expect(fetchSpy).not.toHaveBeenCalled();
+
+        ctx.currentVideo.subtitle_track = 'https://example.com/api/v1/subtitles/1.vtt?key=k';
+        let resolveBlob!: (r: Response) => void;
+        fetchSpy.and.returnValue(new Promise(r => {
+            resolveBlob = r;
+        }));
+        const createSpy = spyOn(URL, 'createObjectURL');
+
+        await ctx.attachMedia([{type: 'video/mp4', src: 'https://example.com/a.mp4', server: null}]);
+        const media = ctx.media!;
+        ctx.detachMedia();
+        resolveBlob({ok: true, blob: () => Promise.resolve(new Blob(['WEBVTT']))} as unknown as Response);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(createSpy).not.toHaveBeenCalled();
+        expect(media.querySelector('track')).toBeNull();
     });
 
     it('waits for the media duration when the lecture has none', async () => {

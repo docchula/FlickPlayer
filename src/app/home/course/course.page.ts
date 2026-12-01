@@ -118,6 +118,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     private attachGeneration = 0;
     /** Thumbnails track of the current video in the player store */
     private seekThumbnails: { remove(): void } | null = null;
+    private subtitleBlobUrl: string | null = null;
     currentVideo!: Lecture;
     year: string | null = null;
     course: string | null = null;
@@ -328,6 +329,10 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         this.mediaListeners = null;
         this.seekThumbnails?.remove();
         this.seekThumbnails = null;
+        if (this.subtitleBlobUrl) {
+            URL.revokeObjectURL(this.subtitleBlobUrl);
+            this.subtitleBlobUrl = null;
+        }
         if (this.media) {
             try {
                 this.media.pause();
@@ -401,6 +406,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         this.media = media;
         // The skin follows whichever media is attached inside it
         this.videoSkinElement.nativeElement.appendChild(media);
+        this.showSubtitles(media, abort.signal);
         this.media$.next(media);
     }
 
@@ -505,6 +511,31 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         if (cues.length > 1) {
             this.seekThumbnails = store.state.addTextTrack({kind: 'metadata', label: 'thumbnails', cues});
         }
+    }
+
+    private showSubtitles(media: HTMLMediaElement, signal: AbortSignal) {
+        const src = this.currentVideo?.subtitle_track;
+        if (!src || media.tagName === 'YOUTUBE-VIDEO') {
+            return;
+        }
+        // Append a same-origin blob <track> rather than addTextTrack() so Chromium updates activeCues when toggled on,
+        // without setting crossorigin on <video>.
+        fetch(src, {signal})
+            .then(res => res.ok ? res.blob() : null)
+            .then(blob => {
+                if (!blob || signal.aborted) {
+                    return;
+                }
+                const url = URL.createObjectURL(blob);
+                this.subtitleBlobUrl = url;
+                const track = document.createElement('track');
+                track.kind = 'subtitles';
+                track.label = 'ไทย (AI)';
+                track.srclang = 'th';
+                track.src = url;
+                media.appendChild(track);
+            })
+            .catch(() => undefined);
     }
 
     async setPlaybackSpeed() {
