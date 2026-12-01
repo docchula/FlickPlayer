@@ -60,20 +60,11 @@ export function stripFrontmatter(markdown: string): string {
 const unquote = (value: string | undefined) => value?.trim().replace(/^(["'])(.*)\1$/, '$2') || null;
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, ch => HTML_ESCAPE[ch]);
 
-const formatTimestamp = (date = new Date()) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const offset = -date.getTimezoneOffset();
-    const sign = offset >= 0 ? '+' : '-';
-    const abs = Math.abs(offset);
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-        `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
-        `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
-};
-
 // Reads the AI model names from the frontmatter without a full YAML parser (only two simple scalar fields are needed).
-export function extractModels(markdown: string): {transcription: string | null, article: string | null} {
+export function extractModels(markdown: string): {transcription: string | null, article: string | null, factChecked: string | null} {
     const lines = (markdown.match(FRONTMATTER)?.[0] ?? '').split(/\r?\n/);
     let article: string | null = null;
+    let factChecked: string | null = null;
     const transcription: string[] = [];
     let inTranscription = false;
     let inModelList = false;
@@ -83,6 +74,7 @@ export function extractModels(markdown: string): {transcription: string | null, 
             inTranscription = /^transcription:[ \t]*$/.test(line);
             inModelList = false;
             article ??= unquote(line.match(/^article_model:[ \t]*(.+?)[ \t]*$/)?.[1]);
+            factChecked ??= unquote(line.match(/^fact_checked:[ \t]*(.+?)[ \t]*$/)?.[1]);
         } else if (inTranscription) {
             const model = line.match(/^[ \t]+model:[ \t]*(.*?)[ \t]*$/);
             const item = line.match(/^[ \t]+-[ \t]+(.+?)[ \t]*$/);
@@ -99,7 +91,7 @@ export function extractModels(markdown: string): {transcription: string | null, 
             }
         }
     }
-    return {transcription: transcription.filter(Boolean).join(', ') || null, article};
+    return {transcription: transcription.filter(Boolean).join(', ') || null, article, factChecked};
 }
 
 // Loosely compares heading texts, ignoring case, punctuation and the Markdown formatting lost when rendering.
@@ -240,7 +232,7 @@ export class ModalDocumentComponent implements OnInit {
     error = signal(false);
     // Angular's [innerHTML] sanitizes this before rendering.
     html = signal('');
-    models = signal<{transcription: string | null, article: string | null}>({transcription: null, article: null});
+    models = signal<{transcription: string | null; article: string | null; factChecked: string | null}>({transcription: null, article: null, factChecked: null});
     headings = signal<DocHeading[]>([]);
     activeHeading = signal(-1);
 
@@ -281,14 +273,13 @@ export class ModalDocumentComponent implements OnInit {
         }
 
         const title = (this.video?.title || 'Transcript').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Transcript';
-        const {transcription, article} = this.models();
+        const {transcription, article, factChecked} = this.models();
         const modelText = [transcription, article].filter(Boolean).join(' · ');
-        const printedAt = formatTimestamp();
 
         const metaRows = [
             this.video && `<div><strong>Lecture:</strong> ${escapeHtml(this.video.title ?? '')}</div>`,
             this.video && `<div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>`,
-            `<div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>`,
+            factChecked && `<div><strong>Last Updated:</strong> ${escapeHtml(factChecked)}</div>`,
         ].filter(Boolean).join('');
 
         const bodyHtml = [
