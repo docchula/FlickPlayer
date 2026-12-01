@@ -13,7 +13,7 @@ import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
 import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
-import {markedWithMath, renderMath} from './markdown-math';
+import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
@@ -257,9 +257,10 @@ export class ModalDocumentComponent implements OnInit {
                     // Set before rendering: changing it in the render callback below would trip Angular's
                     // ExpressionChangedAfterItHasBeenChecked check.
                     this.activeHeading.set(target ?? (parsed.headings.length ? 0 : -1));
-                    // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
+                    // The math and timestamp placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
+                        renderTimestamps(this.host.nativeElement, seconds => this.seek(seconds));
                         if (target !== null) {
                             this.scrollWhenShown(target);
                         }
@@ -291,6 +292,11 @@ export class ModalDocumentComponent implements OnInit {
             `<div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>`,
         ].filter(Boolean).join('');
 
+        const printBody = markdownEl.cloneNode(true) as HTMLElement;
+        printBody.querySelectorAll<HTMLElement>('button.doc-timestamp').forEach(button => {
+            button.replaceWith(document.createTextNode(button.dataset['timestamp'] ?? button.textContent ?? ''));
+        });
+
         const bodyHtml = [
             `<div class="ai-disclaimer">
                 <strong>AI makes mistakes.</strong>
@@ -299,7 +305,7 @@ export class ModalDocumentComponent implements OnInit {
                 It is not a substitute for the lecture or official course materials. Please verify important information.
             </div>`,
             `<div class="lecture-meta">${metaRows}</div>`,
-            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
+            `<div class="markdown-body">${printBody.innerHTML}</div>`,
             modelText && `<small class="ai-models">by ${escapeHtml(modelText)}</small>`,
         ].filter(Boolean).join('');
 
@@ -367,5 +373,9 @@ export class ModalDocumentComponent implements OnInit {
 
     watch() {
         return this.modalCtrl.dismiss(null, 'watch');
+    }
+
+    seek(seconds: number) {
+        return this.modalCtrl.dismiss({seconds}, 'seek');
     }
 }
