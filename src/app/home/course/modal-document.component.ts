@@ -13,6 +13,7 @@ import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
 import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
+import {renderDiagrams} from './markdown-diagram';
 import {markedWithMath, renderMath} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
@@ -44,6 +45,7 @@ pre { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 4px; paddin
 code { background: #f3f4f6; padding: 1px 4px; border-radius: 3px; font-size: 9.5pt; }
 pre code { background: none; padding: 0; }
 img { max-width: 100%; height: auto; page-break-inside: avoid; }
+svg { max-width: 100%; height: auto; page-break-inside: avoid; }
 .ai-models { display: block; margin-top: 20px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.5pt; color: #6b7280; }
 `;
 
@@ -257,9 +259,10 @@ export class ModalDocumentComponent implements OnInit {
                     // Set before rendering: changing it in the render callback below would trip Angular's
                     // ExpressionChangedAfterItHasBeenChecked check.
                     this.activeHeading.set(target ?? (parsed.headings.length ? 0 : -1));
-                    // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
+                    // The math and diagram placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
+                        void renderDiagrams(this.host.nativeElement);
                         if (target !== null) {
                             this.scrollWhenShown(target);
                         }

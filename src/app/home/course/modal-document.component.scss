@@ -72,6 +72,27 @@ ion-modal.modal-document {
         padding-left: 1rem;
         border-left: 4px solid var(--ion-color-step-300, #ccc);
     }
+
+    .mermaid-diagram {
+        margin: 1rem 0;
+        padding: 0.75rem;
+        border: 1px solid var(--ion-color-step-200, #ddd);
+        border-radius: 6px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        text-align: center;
+
+        svg {
+            display: inline-block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        pre {
+            margin: 0;
+            text-align: left;
+        }
+    }
 }
 
 .ai-disclaimer {
