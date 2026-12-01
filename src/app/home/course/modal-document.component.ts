@@ -14,7 +14,7 @@ import {addIcons} from 'ionicons';
 import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
 import {renderMermaidForPrint, renderMermaidBlocks} from './mermaid-diagrms';
-import {markedWithMath, renderMath} from './markdown-math';
+import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
@@ -252,9 +252,10 @@ export class ModalDocumentComponent implements OnInit {
                     // Set before rendering: changing it in the render callback below would trip Angular's
                     // ExpressionChangedAfterItHasBeenChecked check.
                     this.activeHeading.set(target ?? (parsed.headings.length ? 0 : -1));
-                    // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
+                    // The math and timestamp placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
+                        renderTimestamps(this.host.nativeElement, seconds => this.seek(seconds));
                         void this.renderDiagrams(target);
                         if (target !== null) {
                             this.scrollWhenShown(target);
@@ -297,7 +298,7 @@ export class ModalDocumentComponent implements OnInit {
 
         const bodyHtml = [
             `<div class="lecture-meta">${metaRows}</div>`,
-            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
+            `<div class="markdown-body">${printBody.innerHTML}</div>`,
             footerText && `<small class="ai-models">${escapeHtml(footerText)}</small>`,
             `<div class="ai-disclaimer">
                 <strong>AI makes mistakes.</strong>
@@ -380,5 +381,9 @@ export class ModalDocumentComponent implements OnInit {
 
     watch() {
         return this.modalCtrl.dismiss(null, 'watch');
+    }
+
+    seek(seconds: number) {
+        return this.modalCtrl.dismiss({seconds}, 'seek');
     }
 }
