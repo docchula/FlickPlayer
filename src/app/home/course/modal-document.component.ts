@@ -12,8 +12,8 @@ import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
 import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
-import {Lecture, ManService} from '../../man.service';
 import {renderDiagrams} from './markdown-diagram';
+import {Lecture, ManService} from '../../man.service';
 import {markedWithMath, renderMath} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
@@ -259,13 +259,13 @@ export class ModalDocumentComponent implements OnInit {
                     // Set before rendering: changing it in the render callback below would trip Angular's
                     // ExpressionChangedAfterItHasBeenChecked check.
                     this.activeHeading.set(target ?? (parsed.headings.length ? 0 : -1));
-                    // The math and diagram placeholders only exist in the DOM once the sanitized HTML has been rendered.
+                    // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
-                        void renderDiagrams(this.host.nativeElement);
                         if (target !== null) {
                             this.scrollWhenShown(target);
                         }
+                        void renderDiagrams(this.host.nativeElement);
                     }, {injector: this.injector});
                 }
                 this.loading.set(false);

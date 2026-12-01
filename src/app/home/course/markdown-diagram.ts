@@ -1,4 +1,4 @@
-import {DIAGRAM_CLASS} from './markdown-math';
+export const DIAGRAM_CLASS = 'mermaid-diagram';
 
 type ColorScheme = 'light' | 'dark';
 
@@ -42,8 +42,23 @@ function currentScheme(): ColorScheme {
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-// Lazily loads Mermaid only when diagram placeholders exist. Invalid diagrams remain as raw source in <pre><code>.
+function wrapMermaidCodeBlocks(root: HTMLElement): void {
+    root.querySelectorAll<HTMLElement>('pre > code').forEach(code => {
+        const isMermaid = Array.from(code.classList).some(c => c.toLowerCase() === 'language-mermaid');
+        const pre = code.parentElement;
+        if (!isMermaid || !pre || pre.parentElement?.classList.contains(DIAGRAM_CLASS)) {
+            return;
+        }
+        const wrapper = document.createElement('div');
+        wrapper.className = DIAGRAM_CLASS;
+        pre.replaceWith(wrapper);
+        wrapper.appendChild(pre);
+    });
+}
+
+// Lazily loads Mermaid only when mermaid code blocks exist. Invalid diagrams remain as raw source in <pre><code>.
 export async function renderDiagrams(root: HTMLElement): Promise<void> {
+    wrapMermaidCodeBlocks(root);
     const containers = Array.from(root.querySelectorAll<HTMLElement>(`.${DIAGRAM_CLASS}:not(.diagram-rendered)`));
     if (!containers.length) {
         return;

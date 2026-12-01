@@ -8,7 +8,6 @@ const escapeHtml = (text: string) =>
 // KaTeX's inline styles and MathML. renderMath() turns the placeholders into KaTeX markup after sanitizing.
 const INLINE_CLASS = 'math-inline';
 const DISPLAY_CLASS = 'math-display';
-export const DIAGRAM_CLASS = 'mermaid-diagram';
 
 // `$$ ... $$` as its own block (may span lines)
 const BLOCK_RULE = /^ {0,3}\$\$[ \t]*\n?([\s\S]+?)\n?[ \t]*\$\$[ \t]*(?:\n|$)/;
@@ -18,14 +17,6 @@ const INLINE_DISPLAY_RULE = /^\$\$([\s\S]+?)\$\$/;
 const INLINE_RULE = /^\$(?![\s$])((?:\\[\s\S]|[^$\\\n])+?)(?<![\s\\])\$(?!\d)/;
 
 export const mathExtension: MarkedExtension = {
-    renderer: {
-        code({text, lang}) {
-            if (lang?.trim().split(/\s+/, 1)[0]?.toLowerCase() !== 'mermaid') {
-                return false;
-            }
-            return `<div class="${DIAGRAM_CLASS}"><pre><code>${escapeHtml(text)}</code></pre></div>\n`;
-        },
-    },
     extensions: [
         {
             name: 'mathBlock',
