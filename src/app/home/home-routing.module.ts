@@ -1,8 +1,8 @@
 import {NgModule} from '@angular/core';
 import {RouterModule, Routes} from '@angular/router';
 import {AuthGuard} from '../auth/auth.guard';
-import {HomePage} from './home.page';
-import {ListPage} from './list/list.page';
+
+
 
 // The course page carries the video player (hls.js, dash.js, Video.js), which the course
 // list does not need: load it on its own so /home can render without it.
@@ -15,7 +15,7 @@ const routes: Routes = [
         children: [
             {
                 path: '',
-                component: HomePage
+                loadComponent: () => import('./home.page').then(m => m.HomePage)
             },
             {
                 path: 'course/:id',
@@ -23,7 +23,7 @@ const routes: Routes = [
             },
             {
                 path: ':year',
-                component: ListPage
+                loadComponent: () => import('./list/list.page').then(m => m.ListPage)
             },
             {
                 path: ':year/:course',

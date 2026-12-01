@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Routes, RouterModule } from '@angular/router';
-import { WelcomePage } from './welcome.page';
+
 import {IonButton} from "@ionic/angular/ion-button";
 import {IonCard} from "@ionic/angular/ion-card";
 import {IonCardContent} from "@ionic/angular/ion-card-content";
@@ -14,7 +14,7 @@ import {IonText} from "@ionic/angular/ion-text";
 const routes: Routes = [
     {
         path: '',
-        component: WelcomePage
+        loadComponent: () => import('./welcome.page').then(m => m.WelcomePage)
     }
 ];
 
