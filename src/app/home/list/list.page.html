@@ -5,7 +5,7 @@
       <app-theme-menu></app-theme-menu>
     </ion-buttons>
     <ion-title>
-      <span [ngStyle]="{'background-color': colorByFolderName(year), 'color': contrastByFolderName(year)}">{{ year || 'Loading'}}</span>
+      <span [style]="{'background-color': colorByFolderName(year), 'color': contrastByFolderName(year)}">{{ year || 'Loading'}}</span>
     </ion-title>
   </ion-toolbar>
   <ion-toolbar>
@@ -50,7 +50,7 @@
                                             <span class="duration-badge">{{ formatDuration(result.duration) }}</span>
                                         }
                                         @if (result.courseYear) {
-                                            <span class="course-year-badge" [ngStyle]="{'background-color': colorByFolderName(result.courseYear), 'color': contrastByFolderName(result.courseYear)}">{{ result.courseYear }}</span>
+                                            <span class="course-year-badge" [style]="{'background-color': colorByFolderName(result.courseYear), 'color': contrastByFolderName(result.courseYear)}">{{ result.courseYear }}</span>
                                         }
                                     </p>
                                 </ion-label>

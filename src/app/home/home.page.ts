@@ -32,7 +32,7 @@ import {IonText} from '@ionic/angular/ion-text';
 import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
-import {AsyncPipe, DatePipe, NgStyle} from '@angular/common';
+import {AsyncPipe, DatePipe} from '@angular/common';
 import {ThemeMenuComponent} from '../shared/theme-menu.component';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../consent.service';
@@ -62,12 +62,12 @@ export type SearchResults =
     templateUrl: 'home.page.html',
     styleUrls: ['home.page.scss'],
     imports: [
-        IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon,
-        IonContent, IonGrid, IonRow, IonCol, IonCard, RouterLink, IonRouterLink, IonRouterLinkWithHref, NgStyle,
-        IonCardHeader, IonCardTitle, AsyncPipe, DatePipe, IonCardContent, IonItem,
-        ThemeMenuComponent,
-        IonLabel, IonText, IonSpinner, IonSearchbar, IonList, IonSegment, IonSegmentButton,
-    ]
+    IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon,
+    IonContent, IonGrid, IonRow, IonCol, IonCard, RouterLink, IonRouterLink, IonRouterLinkWithHref,
+    IonCardHeader, IonCardTitle, AsyncPipe, DatePipe, IonCardContent, IonItem,
+    ThemeMenuComponent,
+    IonLabel, IonText, IonSpinner, IonSearchbar, IonList, IonSegment, IonSegmentButton
+]
 })
 export class HomePage implements OnInit {
     private manService = inject(ManService);

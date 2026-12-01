@@ -17,7 +17,7 @@ import {IonSearchbar} from '@ionic/angular/ion-searchbar';
 import {IonSpinner} from '@ionic/angular/ion-spinner';
 import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
-import {AsyncPipe, NgStyle} from '@angular/common';
+import {AsyncPipe} from '@angular/common';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../../consent.service';
 import {ThemeMenuComponent} from '../../shared/theme-menu.component';
@@ -32,12 +32,12 @@ export interface EnrichedSearchResult extends SearchVideoResult {
     templateUrl: './list.page.html',
     styleUrls: ['./list.page.scss'],
     imports: [
-        IonHeader, IonToolbar, RouterLink, IonRouterLink, IonBackButton, IonTitle, NgStyle,
-        IonButtons,
-        IonContent, IonList, IonListHeader, IonItem, IonLabel, AsyncPipe,
-        ThemeMenuComponent,
-        IonSearchbar, IonSpinner,
-    ]
+    IonHeader, IonToolbar, RouterLink, IonRouterLink, IonBackButton, IonTitle,
+    IonButtons,
+    IonContent, IonList, IonListHeader, IonItem, IonLabel, AsyncPipe,
+    ThemeMenuComponent,
+    IonSearchbar, IonSpinner
+]
 })
 export class ListPage implements OnInit {
     private route = inject(ActivatedRoute);
