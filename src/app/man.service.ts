@@ -138,6 +138,20 @@ export class ManService {
         ).pipe(map(response => response?.data?.video ?? null));
     }
 
+    getVideoQuiz(videoId: string): Observable<QuizQuestion[] | null> {
+        if (this.httpOptions.headers.get('Authorization').length < 30) {
+            return of(null);
+        }
+        return this.http.post<{ data?: { video?: { quiz?: QuizQuestion[] | null } | null } }>(
+            this.getEndpointLocation() + 'graphql',
+            {query: 'query GetVideoQuiz($id: ID!) { video(id: $id) { quiz { prompt choices answer explanation } } }', variables: {id: videoId}},
+            this.httpOptions
+        ).pipe(
+            map(response => response?.data?.video?.quiz ?? null),
+            catchError(() => of(null)),
+        );
+    }
+
     getPlayRecord(year: string, course: string, courseId: string | null, stopPolling: Observable<boolean>): Observable<{
         records: PlayHistory,
         evaluations: { [key: number]: EvaluationRecord },
@@ -619,6 +633,13 @@ export interface Lecture {
         name: string;
         category: string;
     };
+}
+
+export interface QuizQuestion {
+    prompt: string;
+    choices: string[];
+    answer: number;
+    explanation: string;
 }
 
 export interface LectureDocInfo {
