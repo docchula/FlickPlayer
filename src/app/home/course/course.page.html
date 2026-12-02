@@ -131,7 +131,7 @@
                         [color]="(currentVideo && currentVideo.id && currentVideo.id === lecture.id) ? 'secondary' : ((lastPlayedVideoKey === lecture.id && !currentVideo) ? 'tertiary' : '')">
                         <ion-label class="ion-text-wrap">
                             @if (lecture.date) {
-                            <span class="date">{{ lecture.date | date:"dd MMM y" }}</span>
+                            <span class="date" [class.selected-date]="currentVideo?.id === lecture.id">{{ lecture.date | date:"dd MMM y" }}</span>
                             }
                             @if (lecture.date) {
                             <span class="date-divider"> | </span>
