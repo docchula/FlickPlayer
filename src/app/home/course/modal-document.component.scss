@@ -9,6 +9,17 @@ ion-modal.modal-document {
     --max-height: 100%;
 }
 
+// Beside the video on the course page, which sets its height
+app-modal-document.docked {
+    display: flex;
+    flex-direction: column;
+
+    // Not enough room beside the text in the narrow column
+    .doc-outline {
+        display: none;
+    }
+}
+
 .markdown-body {
     line-height: 1.6;
     overflow-wrap: anywhere;

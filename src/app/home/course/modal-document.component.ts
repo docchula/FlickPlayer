@@ -1,4 +1,4 @@
-import {afterNextRender, Component, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation} from '@angular/core';
+import {afterNextRender, Component, ElementRef, EventEmitter, inject, Injector, Input, OnInit, Output, signal, ViewEncapsulation} from '@angular/core';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
@@ -11,7 +11,7 @@ import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
-import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
+import {closeOutline, expandOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
 import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
 
@@ -218,6 +218,7 @@ function printHtml(title: string, bodyHtml: string) {
     // [innerHTML] content doesn't get Angular's scoping attributes, so scoped styles would never match it
     encapsulation: ViewEncapsulation.None,
     imports: [IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonNote, IonSpinner, IonTitle, IonToolbar],
+    host: {'[class.docked]': 'docked'},
 })
 export class ModalDocumentComponent implements OnInit {
     private manService = inject(ManService);
@@ -230,9 +231,15 @@ export class ModalDocumentComponent implements OnInit {
     @Input() headingPath?: string;
     // Shows a button that dismisses the modal with the `watch` role, for when it is opened outside the player.
     @Input() showWatchButton = false;
+    // Shown beside the video on the course page instead of in a modal; the page then handles closing and seeking.
+    @Input() docked = false;
+    @Output() closed = new EventEmitter<void>();
+    // Asks for the full-screen modal, with the heading being read so that it opens there.
+    @Output() fullScreen = new EventEmitter<string | undefined>();
+    @Output() seekTo = new EventEmitter<number>();
 
     constructor() {
-        addIcons({closeOutline, playOutline, printOutline});
+        addIcons({closeOutline, expandOutline, playOutline, printOutline});
     }
 
     // Signals, so updates from the HTTP callback re-render the view under zoneless change detection.
@@ -367,7 +374,15 @@ export class ModalDocumentComponent implements OnInit {
         this.activeHeading.set(active);
     }
 
+    openFullScreen() {
+        this.fullScreen.emit(this.headings()[this.activeHeading()]?.text);
+    }
+
     close() {
+        if (this.docked) {
+            this.closed.emit();
+            return;
+        }
         return this.modalCtrl.dismiss(null, 'cancel');
     }
 
@@ -376,6 +391,10 @@ export class ModalDocumentComponent implements OnInit {
     }
 
     seek(seconds: number) {
+        if (this.docked) {
+            this.seekTo.emit(seconds);
+            return;
+        }
         return this.modalCtrl.dismiss({seconds}, 'seek');
     }
 }

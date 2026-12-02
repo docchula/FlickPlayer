@@ -15,6 +15,11 @@
                     <ion-icon slot="icon-only" name="print-outline"></ion-icon>
                 </ion-button>
             }
+            @if (docked) {
+                <ion-button (click)="openFullScreen()" aria-label="Full screen" title="Full screen">
+                    <ion-icon slot="icon-only" name="expand-outline"></ion-icon>
+                </ion-button>
+            }
             <ion-button (click)="close()" aria-label="Close" title="Close">
                 <ion-icon slot="icon-only" name="close-outline"></ion-icon>
             </ion-button>

@@ -56,7 +56,7 @@
                             Set playback speed
                         </ion-button>
                         @if (currentVideo.id && currentVideo.has_document) {
-                        <ion-button (click)="openDocumentModal()" fill="outline" size="small" class="set-playback-speed-button">
+                        <ion-button (click)="openDocument()" fill="outline" size="small" class="set-playback-speed-button">
                             <ion-icon slot="start" name="document-text-outline"></ion-icon>
                             Transcript
                         </ion-button>
@@ -117,7 +117,13 @@
                 <!-- Pomodoro Timer Widget -->
                 <app-pomodoro-timer></app-pomodoro-timer>
             </ion-col>
-            <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''">
+            <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''" [class.document-docked]="documentDocked()">
+                @if (documentDocked()) {
+                @defer (on immediate) {
+                <app-modal-document [video]="currentVideo" [docked]="true" (closed)="documentDocked.set(false)"
+                    (fullScreen)="openDocumentModal($event)" (seekTo)="seekVideo($event)"></app-modal-document>
+                }
+                }
                 <ion-searchbar (ionInput)="onSearchChange($event)" placeholder="Search videos by title or lecturer..."
                     debounce="300">
                 </ion-searchbar>
