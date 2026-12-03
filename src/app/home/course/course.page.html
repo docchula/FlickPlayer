@@ -118,9 +118,37 @@
                 <app-pomodoro-timer></app-pomodoro-timer>
             </ion-col>
             <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''">
-                <ion-searchbar (ionInput)="onSearchChange($event)" placeholder="Search videos by title or lecturer..."
-                    debounce="300">
-                </ion-searchbar>
+                <div class="search-sort-bar">
+                    <ion-searchbar (ionInput)="onSearchChange($event)"
+                        placeholder="Search videos by title or lecturer..." debounce="300">
+                    </ion-searchbar>
+                   <div class="sort-controls">
+                        <ion-button
+                            size="small"
+                            fill="clear"
+                            (click)="setSort('date')"
+                            aria-label="Sort by date">
+                            Date
+                            <ion-icon
+                                slot="end"
+                                [class.sort-placeholder]="sort.field !== 'date'"
+                                [name]="sort.field === 'date' ? (sort.direction === 'asc' ? 'arrow-up-outline' : 'arrow-down-outline') : 'swap-vertical-outline'">
+                            </ion-icon>
+                        </ion-button>
+                        <ion-button
+                            size="small"
+                            fill="clear"
+                            (click)="setSort('title')"
+                            aria-label="Sort by title">
+                            Title
+                            <ion-icon
+                                slot="end"
+                                [class.sort-placeholder]="sort.field !== 'title'"
+                                [name]="sort.field === 'title' ? (sort.direction === 'asc' ? 'arrow-up-outline' : 'arrow-down-outline') : 'swap-vertical-outline'">
+                            </ion-icon>
+                        </ion-button>
+                    </div>
+                </div>
                 @if (filteredList$ | async; as list) {
                 @if (list.length === 0 && searchQuery) {
                 <p>No videos found matching "{{ searchQuery }}"</p>
