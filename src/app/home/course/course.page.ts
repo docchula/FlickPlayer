@@ -141,6 +141,8 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     searchQuery$ = new Subject<string>();
     sort: SortState = { field: 'default', direction: 'asc' };
     sort$ = new BehaviorSubject<SortState>(this.sort);
+    /** Date sorting is only meaningful when more than one video has a date */
+    canSortByDate = false;
     isAndroid = /Android/i.test(navigator.userAgent);
     isIos = /iPad/i.test(navigator.userAgent) || /iPhone/i.test(navigator.userAgent);
     lastPlayedVideoKey: number | null = null;
@@ -194,6 +196,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
                         this.course = courseData.name;
                         this.titleService.setTitle(`${courseData.name} | ${this.originalTitle}`);
                         const videos = this.mergeVideoInfo(courseData.lectures, history?.records ?? {}, history?.evaluations ?? {});
+                        this.canSortByDate = videos.filter(v => v.date).length > 1;
                         // Auto-select video from global search / direct link
                         if (this.videoIdFromSearch) {
                             const target = videos.find(v => String(v.id) === this.videoIdFromSearch || v.title === this.videoIdFromSearch);

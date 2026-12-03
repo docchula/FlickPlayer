@@ -123,6 +123,7 @@
                         placeholder="Search videos by title or lecturer..." debounce="300">
                     </ion-searchbar>
                    <div class="sort-controls">
+                        @if (canSortByDate) {
                         <ion-button
                             size="small"
                             fill="clear"
@@ -135,6 +136,7 @@
                                 [name]="sort.field === 'date' ? (sort.direction === 'asc' ? 'arrow-up-outline' : 'arrow-down-outline') : 'swap-vertical-outline'">
                             </ion-icon>
                         </ion-button>
+                        }
                         <ion-button
                             size="small"
                             fill="clear"
