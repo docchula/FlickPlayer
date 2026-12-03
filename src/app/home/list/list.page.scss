@@ -12,9 +12,9 @@ ion-label {
   min-width: 6rem;
 
   &.flick {
-          color: var(--ion-color-primary);
-          border-color: var(--ion-color-primary);
-          background-color: rgba(var(--ion-color-primary-rgb), 0.1);
+          color: var(--ion-color-secondary);
+          border-color: var(--ion-color-secondary);
+          background-color: rgba(var(--ion-color-secondary-rgb), 0.1);
   }
 }
 
