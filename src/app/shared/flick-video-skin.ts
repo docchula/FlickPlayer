@@ -1,5 +1,6 @@
 import '@videojs/html/video/skin';
 import '@videojs/html/ui/playback-rate-button';
+import '@videojs/html/ui/menu-checkbox-item';
 import {VideoSkinElement} from '@videojs/html/video';
 import Panzoom, {PanzoomObject} from '@panzoom/panzoom';
 
@@ -109,9 +110,18 @@ const ZOOM_SLIDE_CONTROLS = `
 <span>Zoom to slide</span>
 </media-tooltip>`;
 
+// Free zoom (pinch, Ctrl/⌘ + scroll, drag) stays off until a student turns off Lock zoom, so it can't zoom by accident.
+const ZOOM_LOCK_ITEM = `
+<media-menu-checkbox-item checked id="flick-zoom-lock" class="media-menu-trigger-item flick-zoom-lock">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="media-menu-trigger-item-icon" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<span>Lock zoom</span>
+<media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
+</media-menu-checkbox-item>`;
+
 const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
 const ZOOM_SLIDE_STYLES = `
 .video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
+.flick-zoom-lock[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
 `;
 
 function createTemplate(): HTMLTemplateElement {
@@ -119,6 +129,9 @@ function createTemplate(): HTMLTemplateElement {
     const controls = document.createElement('template');
     controls.innerHTML = PLAYBACK_RATE_CONTROLS + ZOOM_SLIDE_CONTROLS;
     template.content.querySelector('.video-controls-settings-button')!.before(controls.content);
+    const lock = document.createElement('template');
+    lock.innerHTML = ZOOM_LOCK_ITEM;
+    template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(lock.content);
     return template;
 }
 
@@ -132,6 +145,7 @@ export class FlickVideoSkinElement extends VideoSkinElement {
     static override template = createTemplate();
     #panzoom: PanzoomObject | null = null;
     #zoomAbort: AbortController | null = null;
+    #zoomLocked = true;
 
     constructor() {
         super();
@@ -144,12 +158,16 @@ export class FlickVideoSkinElement extends VideoSkinElement {
             const media = this.#mediaElement();
             if (!this.#panzoom || !media) return;
             if (this.#panzoom.getScale() > 1) this.#panzoom.reset({animate: false, contain: undefined});
-            else this.#panzoom.zoom(1.5, {animate: false, focal: {x: 0.75 * media.clientWidth, y: 0}});
+            else this.#panzoom.zoom(1.5, {animate: false, force: true, focal: {x: 0.75 * media.clientWidth, y: 0}});
+            this.#syncZoomState();
+        });
+        this.shadowRoot!.getElementById('flick-zoom-lock')!.addEventListener('checked-change', (event) => {
+            this.#zoomLocked = (event as CustomEvent<{checked: boolean}>).detail.checked;
             this.#syncZoomState();
         });
         this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#attachZoom());
         this.addEventListener('wheel', (event) => {
-            if (!this.#panzoom || !(event.ctrlKey || event.metaKey)) return;
+            if (!this.#panzoom || this.#zoomLocked || !(event.ctrlKey || event.metaKey)) return;
             if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
             this.#panzoom.zoomWithWheel(event);
         }, {passive: false});
@@ -221,7 +239,11 @@ export class FlickVideoSkinElement extends VideoSkinElement {
 
     #syncZoomState() {
         const zoomed = (this.#panzoom?.getScale() ?? 1) > 1;
-        this.#panzoom?.setOptions({touchAction: zoomed ? 'none' : 'pan-y'});
+        // Locked, the browser keeps its own touch gestures over the video, as it did before free zoom
+        const locked = this.#zoomLocked;
+        this.#panzoom?.setOptions({disableZoom: locked, disablePan: locked, touchAction: locked ? '' : zoomed ? 'none' : 'pan-y'});
+        const lock = this.shadowRoot!.getElementById('flick-zoom-lock') as (HTMLElement & {disabled: boolean}) | null;
+        if (lock) lock.disabled = !this.#panzoom;
         const label = zoomed ? 'Show whole video' : 'Zoom to slide';
         const button = this.shadowRoot!.getElementById('flick-zoom-slide-trigger') as HTMLButtonElement | null;
         if (button) {
