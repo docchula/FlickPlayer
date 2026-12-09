@@ -104,11 +104,15 @@ export class ManService {
                         identifier: thisLecture.identifier ?? String(thisLecture.id),
                         durationInMin: thisLecture.duration ? Math.round(thisLecture.duration / 60) : 0,
                     };
-                    for (const source of thisLecture.sources) {
-                        if (!source.type.startsWith('application/dash+xml')) {
-                            thisLecture.sourceExternal = source.src;
-                            break;
-                        }
+                    // External players (VLC, MX Player, Docchula Player) open the URL directly,
+                    // so they cannot play DASH manifests or YouTube links.
+                    const externalSource = thisLecture.sources.find(source => {
+                        const type = source.type.toLowerCase();
+                        return !type.startsWith('application/dash+xml') && type !== 'video/youtube';
+                    });
+                    if (externalSource) {
+                        thisLecture.sourceExternal = externalSource.src;
+                        thisLecture.sourceExternalType = externalSource.type;
                     }
                     data.lectures[courseKey] = thisLecture;
                 }
@@ -619,6 +623,8 @@ export interface Lecture {
         size?: number | null
     }[];
     sourceExternal?: string;
+    /** MIME type of sourceExternal */
+    sourceExternalType?: string;
     /** WebVTT track of seek thumbnails made by the server (E-Learning videos), with the stream key */
     thumbnail_track?: string | null;
     duration?: number;

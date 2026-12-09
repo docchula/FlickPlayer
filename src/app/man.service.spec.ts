@@ -236,6 +236,39 @@ describe('ManService', () => {
             });
         });
 
+        it('gives external players neither a DASH nor a YouTube source', done => {
+            service.getVideosInCourse(null, null, '42').subscribe(result => {
+                expect(result!.lectures['1'].sourceExternal).toBe('https://flick-streamer.docchula.com/hls/a.mp4/index.m3u8?key=k');
+                expect(result!.lectures['1'].sourceExternalType).toBe('application/x-mpegURL');
+                expect(result!.lectures['2'].sourceExternal).toBeUndefined();
+                expect(result!.lectures['2'].sourceExternalType).toBeUndefined();
+                done();
+            });
+
+            const source = (src: string, type: string) => ({path: null, server: null, src, type});
+            httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({
+                data: {
+                    streamKey: 'k',
+                    course: {
+                        id: '42', category: '1st year', name: 'Anatomy',
+                        videos: [
+                            {
+                                id: '1', title: 'A', lecturer: null, record_date: null, duration: 60, attachments: [],
+                                sources: [
+                                    source('https://flick-streamer.docchula.com/dash/a.mp4/manifest.mpd', 'application/dash+xml'),
+                                    source('https://flick-streamer.docchula.com/hls/a.mp4/index.m3u8', 'application/x-mpegURL'),
+                                ],
+                            },
+                            {
+                                id: '2', title: 'B', lecturer: null, record_date: null, duration: 60, attachments: [],
+                                sources: [source('https://www.youtube.com/watch?v=abc', 'video/youtube')],
+                            },
+                        ],
+                    },
+                },
+            });
+        });
+
         it('builds source/attachment src, appends ?key= only for docchula sources, and normalizes attachment names', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
                 const lecture = result!.lectures['1'];
@@ -252,6 +285,8 @@ describe('ManService', () => {
                 expect(lecture.attachments[0].src).toBe('https://flick-man-app.docchula.com/videos/DL notes.pdf?key=secret');
                 expect(lecture.attachments[0].name).toBe('notes.pdf');
                 expect(lecture.durationInMin).toBe(2);
+                expect(lecture.sourceExternal).toBe('https://flick-man-app.docchula.com/videos/video.mp4?key=secret');
+                expect(lecture.sourceExternalType).toBe('video/mp4');
                 done();
             });
 
