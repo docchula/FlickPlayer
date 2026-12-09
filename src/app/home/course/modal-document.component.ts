@@ -1,21 +1,18 @@
-import {afterNextRender, Component, computed, ElementRef, EventEmitter, inject, Injector, Input, OnInit, Output, signal, ViewEncapsulation, ChangeDetectionStrategy} from '@angular/core';
+import {afterNextRender, Component, ElementRef, EventEmitter, inject, Injector, Input, OnInit, Output, signal, ViewEncapsulation, ChangeDetectionStrategy} from '@angular/core';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
 import {IonContent} from '@ionic/angular/ion-content';
 import {IonHeader} from '@ionic/angular/ion-header';
 import {IonIcon} from '@ionic/angular/ion-icon';
-import {IonLabel} from '@ionic/angular/ion-label';
 import {IonNote} from '@ionic/angular/ion-note';
-import {IonSegment} from '@ionic/angular/ion-segment';
-import {IonSegmentButton} from '@ionic/angular/ion-segment-button';
 import {IonSpinner} from '@ionic/angular/ion-spinner';
 import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
 import {closeOutline, expandOutline, playOutline, printOutline} from 'ionicons/icons';
-import {Lecture, ManService, QuizQuestion} from '../../man.service';
+import {Lecture, ManService} from '../../man.service';
 import {renderMermaidForPrint, renderMermaidBlocks} from './mermaid-diagrms';
 import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
 
@@ -216,7 +213,7 @@ function printHtml(title: string, bodyHtml: string) {
     // [innerHTML] content doesn't get Angular's scoping attributes, so scoped styles would never match it
     encapsulation: ViewEncapsulation.None,
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton, IonSpinner, IonTitle, IonToolbar],
+    imports: [IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonNote, IonSpinner, IonTitle, IonToolbar],
     host: {'[class.docked]': 'docked'},
 })
 export class ModalDocumentComponent implements OnInit {
@@ -249,16 +246,9 @@ export class ModalDocumentComponent implements OnInit {
     models = signal<{transcription: string | null; article: string | null; factChecked: string | null}>({transcription: null, article: null, factChecked: null});
     headings = signal<DocHeading[]>([]);
     activeHeading = signal(-1);
-    quiz = signal<QuizQuestion[]>([]);
-    activeTab = signal<'article' | 'quiz'>('article');
-    answers = signal<Record<number, number>>({});
-    answeredCount = computed(() => Object.keys(this.answers()).length);
-    correctCount = computed(() => this.quiz().filter((q, i) => this.answers()[i] === q.answer).length);
 
     ngOnInit() {
-        const videoId = String(this.video.id);
-        this.manService.getVideoQuiz(videoId).subscribe(quiz => this.quiz.set(quiz ?? []));
-        this.manService.getVideo(videoId).subscribe({
+        this.manService.getVideo(String(this.video.id)).subscribe({
             next: info => {
                 const document = info?.document?.trim();
                 if (document) {
@@ -382,9 +372,6 @@ export class ModalDocumentComponent implements OnInit {
 
     // Highlight the last heading that has scrolled past the top of the content area.
     onScroll(event: Event) {
-        if (this.activeTab() !== 'article') {
-            return;
-        }
         const top = (event.target as HTMLElement).getBoundingClientRect().top + 60;
         let active = this.headings().length ? 0 : -1;
         this.renderedHeadings().forEach((el, i) => {
@@ -397,23 +384,6 @@ export class ModalDocumentComponent implements OnInit {
 
     openFullScreen() {
         this.fullScreen.emit(this.headings()[this.activeHeading()]?.text);
-    }
-
-    onTabChange(value: string | number | undefined) {
-        if (value === 'article' || value === 'quiz') {
-            this.activeTab.set(value);
-        }
-    }
-
-    selectChoice(questionIndex: number, choiceIndex: number) {
-        if (this.answers()[questionIndex] !== undefined) {
-            return;
-        }
-        this.answers.update(prev => ({...prev, [questionIndex]: choiceIndex}));
-    }
-
-    resetQuiz() {
-        this.answers.set({});
     }
 
     close() {
