@@ -85,6 +85,16 @@ describe('idTokenInterceptor', () => {
         expect(error.status).toBe(401);
     });
 
+    it('reports a token refresh that fails offline as a network error', async () => {
+        user.getIdToken.and.rejectWith({code: 'auth/network-request-failed'});
+        let error: HttpErrorResponse;
+        http.get(FLICKMAN, flagged).subscribe({error: e => error = e});
+        await settle();
+
+        httpMock.expectNone(FLICKMAN);
+        expect(error.status).toBe(0);
+    });
+
     it('sends nothing without a signed-in user and gives the caller null', async () => {
         auth.currentUser = null;
         let body: unknown = 'not emitted';

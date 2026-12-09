@@ -1,5 +1,5 @@
 import {inject, Injectable} from '@angular/core';
-import {Auth, getRedirectResult, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, user, User} from '@angular/fire/auth';
+import {Auth, authState, getRedirectResult, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, User} from '@angular/fire/auth';
 import {BehaviorSubject, Subscription} from 'rxjs';
 
 @Injectable({
@@ -7,7 +7,8 @@ import {BehaviorSubject, Subscription} from 'rxjs';
 })
 export class AuthService {
     private auth: Auth = inject(Auth);
-    user$ = user(this.auth);
+    // Sign-in and sign-out only. user() would also emit on every ID token refresh.
+    user$ = authState(this.auth);
     userSubscription: Subscription;
 
     private readonly userSubject = new BehaviorSubject<User|null>(null);

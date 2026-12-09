@@ -16,6 +16,8 @@ export const idTokenInterceptor: HttpInterceptorFn = (req, next) => {
     }
     const auth = inject(Auth);
     const send = (forceRefresh: boolean) => from(auth.authStateReady().then(() => auth.currentUser?.getIdToken(forceRefresh))).pipe(
+        // Offline while the token needs a refresh: fail like any request that could not be sent.
+        catchError(error => throwError(() => error?.code === 'auth/network-request-failed' ? new HttpErrorResponse({status: 0, error}) : error)),
         switchMap(token => token
             ? next(req.clone({setHeaders: {Authorization: 'Bearer ' + token}}))
             : of(new HttpResponse({body: null}))),
