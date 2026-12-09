@@ -179,9 +179,10 @@ export class HomePage implements OnInit {
         this.searchInput$.next({query: this.searchQuery, mode});
     }
 
-    goToVideo(result: SearchVideoResult | Pick<DocumentSearchHit, 'video_id' | 'course_id'>) {
+    goToVideo(result: SearchVideoResult | Pick<DocumentSearchHit, 'video_id' | 'course_id'>, seconds?: number) {
+        const video = 'video_id' in result ? result.video_id : result.id;
         return this.router.navigate(['home', 'course', result.course_id], {
-            queryParams: {video: 'video_id' in result ? result.video_id : result.id}
+            queryParams: seconds !== undefined ? {video, t: seconds} : {video},
         });
     }
 
@@ -204,9 +205,11 @@ export class HomePage implements OnInit {
         if (this.consentService.current === 'granted') {
             logEvent(this.analytics, 'view_transcript', {video_id: hit.video_id, video_title: hit.title, source: 'search'});
         }
-        const {role} = await modal.onDidDismiss();
+        const {role, data} = await modal.onDidDismiss<{seconds?: number}>();
         if (role === 'watch') {
             await this.goToVideo(hit);
+        } else if (role === 'seek' && typeof data?.seconds === 'number') {
+            await this.goToVideo(hit, data.seconds);
         }
     }
 

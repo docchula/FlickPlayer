@@ -67,6 +67,32 @@ describe('HomePage', () => {
         expect(router.navigate).toHaveBeenCalledWith(['home', 'course', '10'], {queryParams: {video: '7'}});
     });
 
+    it('goToVideo() includes t query param when a seek time is provided', () => {
+        component.goToVideo({video_id: '7', course_id: '10'}, 754);
+
+        expect(router.navigate).toHaveBeenCalledWith(['home', 'course', '10'], {queryParams: {video: '7', t: 754}});
+    });
+
+    it('openDocument() navigates with video and t when dismissed with seek', async () => {
+        localStorage.setItem('aiDocDisclaimerAcceptedAt', String(Date.now()));
+        try {
+            const modal = {
+                present: jasmine.createSpy('present').and.resolveTo(),
+                onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'seek', data: {seconds: 754}}),
+            };
+            Object.assign(TestBed.inject(ModalController), {create: jasmine.createSpy('create').and.resolveTo(modal)});
+
+            await component.openDocument({
+                video_id: '7', course_id: '10', title: 'Heart', heading_path: 'Heart > Valves',
+                snippet: 'mitral', score: 0.9, lecturer: ['Dr. A'], date: '2024-01-02',
+            });
+
+            expect(router.navigate).toHaveBeenCalledWith(['home', 'course', '10'], {queryParams: {video: '7', t: 754}});
+        } finally {
+            localStorage.removeItem('aiDocDisclaimerAcceptedAt');
+        }
+    });
+
     it('defaults to searching by title, lecturer or date', () => {
         expect(component.searchMode).toBe('title');
     });
