@@ -6,7 +6,7 @@ import {provideIonicAngular} from '@ionic/angular/provide';
 import {of} from 'rxjs';
 import {delay} from 'rxjs/operators';
 import {ModalDocumentComponent} from './modal-document.component';
-import {ManService, QuizQuestion} from '../../man.service';
+import {ManService} from '../../man.service';
 
 describe('ModalDocumentComponent', () => {
     let fixture: ComponentFixture<ModalDocumentComponent>;
@@ -16,7 +16,7 @@ describe('ModalDocumentComponent', () => {
         TestBed.configureTestingModule({
             imports: [ModalDocumentComponent],
             providers: [
-                {provide: ManService, useValue: {getVideo: () => of({id: 1, document}), getVideoQuiz: () => of(null)}},
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document})}},
                 {provide: ModalController, useValue: {dismiss: jasmine.createSpy('dismiss')}},
             ],
         });
@@ -46,103 +46,6 @@ describe('ModalDocumentComponent', () => {
     });
 });
 
-describe('ModalDocumentComponent quiz tab', () => {
-    const sampleDoc = '# Antibiotics\n\nIntro';
-    const sampleQuiz: QuizQuestion[] = [
-        {
-            prompt: 'Which drug inhibits cell wall synthesis?',
-            choices: ['Penicillin', 'Gentamicin', 'Ciprofloxacin'],
-            answer: 0,
-            explanation: 'Penicillin is a beta-lactam antibiotic targeting peptidoglycan cross-linking.',
-        },
-        {
-            prompt: 'Which target does aminoglycoside bind?',
-            choices: ['50S subunit', '30S subunit'],
-            answer: 1,
-            explanation: 'Aminoglycosides bind the bacterial 30S ribosomal subunit.',
-        },
-    ];
-
-    function createComponent(quiz: QuizQuestion[] | null): ComponentFixture<ModalDocumentComponent> {
-        TestBed.configureTestingModule({
-            imports: [ModalDocumentComponent],
-            providers: [
-                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: sampleDoc}), getVideoQuiz: () => of(quiz)}},
-                {provide: ModalController, useValue: {dismiss: jasmine.createSpy('dismiss')}},
-            ],
-        });
-        const fixture = TestBed.createComponent(ModalDocumentComponent);
-        fixture.componentInstance.video = {id: 1, title: 'Antibiotics', lecturer: 'A'};
-        fixture.detectChanges();
-        return fixture;
-    }
-
-    function switchToQuiz(fixture: ComponentFixture<ModalDocumentComponent>) {
-        const segment = fixture.nativeElement.querySelector('ion-segment');
-        segment.dispatchEvent(new CustomEvent('ionChange', {detail: {value: 'quiz'}}));
-        fixture.detectChanges();
-    }
-
-    for (const emptyQuiz of [null, []] as Array<QuizQuestion[] | null>) {
-        it(`hides the segment when quiz is ${JSON.stringify(emptyQuiz)}`, () => {
-            const fixture = createComponent(emptyQuiz);
-            expect(fixture.nativeElement.querySelector('ion-segment')).toBeNull();
-        });
-    }
-
-    it('shows the segment when quiz has questions and hides Print on the Quiz tab', () => {
-        const fixture = createComponent(sampleQuiz);
-        const el: HTMLElement = fixture.nativeElement;
-
-        expect(el.querySelector('ion-segment')).not.toBeNull();
-        expect(el.querySelector('ion-button[aria-label="Print"]')).not.toBeNull();
-
-        switchToQuiz(fixture);
-
-        expect(el.querySelector('ion-button[aria-label="Print"]')).toBeNull();
-        expect(el.querySelector('.quiz-view .ai-disclaimer')?.textContent).toContain('AI-generated');
-        const prompts = Array.from(el.querySelectorAll('.quiz-prompt')).map(n => n.textContent?.trim());
-        expect(prompts).toEqual([
-            '1. Which drug inhibits cell wall synthesis?',
-            '2. Which target does aminoglycoside bind?',
-        ]);
-    });
-
-    it('reveals feedback, explanation, and score for right and wrong picks, and Reset clears them', () => {
-        const fixture = createComponent(sampleQuiz);
-        const el: HTMLElement = fixture.nativeElement;
-        switchToQuiz(fixture);
-
-        expect(el.querySelector('.quiz-score')?.textContent?.trim()).toBe('Score: 0 / 2');
-        expect(el.querySelectorAll('.quiz-feedback').length).toBe(0);
-
-        const cards = el.querySelectorAll('.quiz-card');
-        cards[0].querySelectorAll<HTMLButtonElement>('.quiz-choice')[0].click();
-        fixture.detectChanges();
-
-        expect(cards[0].querySelector('.quiz-feedback')?.textContent).toContain('Correct.');
-        expect(cards[0].querySelector('.quiz-feedback')?.textContent).toContain(sampleQuiz[0].explanation);
-        expect(cards[0].querySelectorAll('.quiz-choice')[0].classList).toContain('correct');
-        expect(el.querySelector('.quiz-score')?.textContent?.trim()).toBe('Score: 1 / 2');
-
-        cards[1].querySelectorAll<HTMLButtonElement>('.quiz-choice')[0].click();
-        fixture.detectChanges();
-
-        expect(cards[1].querySelector('.quiz-feedback')?.textContent).toContain('Incorrect.');
-        expect(cards[1].querySelector('.quiz-feedback')?.textContent).toContain(sampleQuiz[1].explanation);
-        expect(cards[1].querySelectorAll('.quiz-choice')[0].classList).toContain('wrong');
-        expect(cards[1].querySelectorAll('.quiz-choice')[1].classList).toContain('correct');
-        expect(el.querySelector('.quiz-score')?.textContent?.trim()).toBe('Score: 1 / 2');
-
-        el.querySelector<HTMLElement>('.quiz-bar ion-button')!.click();
-        fixture.detectChanges();
-
-        expect(el.querySelectorAll('.quiz-feedback').length).toBe(0);
-        expect(el.querySelectorAll('.quiz-choice.correct, .quiz-choice.wrong').length).toBe(0);
-        expect(el.querySelector('.quiz-score')?.textContent?.trim()).toBe('Score: 0 / 2');
-    });
-});
-
 @Component({selector: 'app-host', template: '<ion-app></ion-app>', imports: [IonApp]})
 class HostComponent {}
 
@@ -158,7 +61,7 @@ describe('ModalDocumentComponent presented', () => {
                 imports: [HostComponent],
                 providers: [
                     provideIonicAngular(),
-                    {provide: ManService, useValue: {getVideo: () => of({id: 1, document: longDocument}).pipe(delay(ms)), getVideoQuiz: () => of(null)}},
+                    {provide: ManService, useValue: {getVideo: () => of({id: 1, document: longDocument}).pipe(delay(ms))}},
                 ],
             });
             const host = TestBed.createComponent(HostComponent);
