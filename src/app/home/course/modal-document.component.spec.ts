@@ -129,7 +129,8 @@ describe('ModalDocumentComponent', () => {
         const buttons = Array.from(
             fixture.nativeElement.querySelectorAll('button.doc-timestamp') as NodeListOf<HTMLButtonElement>
         );
-        expect(buttons.map(b => b.textContent)).toEqual(['Play from 0:00', 'Play from 12:34', 'Play from 1:02:34']);
+        expect(buttons.map(b => b.textContent)).toEqual(['0:00', '12:34', '1:02:34']);
+        expect(buttons.every(b => !!b.querySelector('ion-icon[name="play-outline"]'))).toBeTrue();
         expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
             'Play from 0:00',
             'Play from 12:34',
@@ -328,7 +329,7 @@ describe('ModalDocumentComponent presented', () => {
         await new Promise(r => setTimeout(r, 300));
 
         const button = modal.querySelector<HTMLButtonElement>('button.doc-timestamp');
-        expect(button?.textContent).toBe('Play from 12:34');
+        expect(button?.textContent).toBe('12:34');
 
         const dismissed = modal.onDidDismiss();
         button!.click();

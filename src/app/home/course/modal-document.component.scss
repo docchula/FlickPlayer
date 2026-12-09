@@ -90,6 +90,12 @@ ion-modal.modal-document {
         cursor: pointer;
         vertical-align: baseline;
 
+        ion-icon {
+            width: 1em;
+            height: 1em;
+            margin-right: 0.25em;
+        }
+
         &:hover,
         &:focus-visible {
             background: var(--ion-color-primary);
