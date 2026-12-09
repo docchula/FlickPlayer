@@ -5,6 +5,7 @@ import {CourseMembers, EvaluationRecord, Lecture, ManService} from '../../man.se
 import {first, map, switchMap} from 'rxjs/operators';
 import '@videojs/html/video/player';
 import '../../shared/flick-video-skin';
+import type {FlickVideoSkinElement} from '../../shared/flick-video-skin';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonBackButton} from '@ionic/angular/ion-back-button';
 import {IonButton} from '@ionic/angular/ion-button';
@@ -106,7 +107,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     private titleService = inject(Title);
     private originalTitle = this.titleService.getTitle();
 
-    @ViewChild('videoSkin') videoSkinElement!: ElementRef<HTMLElement>;
+    @ViewChild('videoSkin') videoSkinElement!: ElementRef<FlickVideoSkinElement>;
     @ViewChild('videoPlayer') videoPlayerElement!: ElementRef<HTMLElement>;
     readonly playbackRates = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
     // The current media element (replaces the v8 `Player` instance)
@@ -328,6 +329,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         this.mediaListeners = null;
         this.seekThumbnails?.remove();
         this.seekThumbnails = null;
+        this.videoSkinElement?.nativeElement.detachZoom?.();
         if (this.media) {
             try {
                 this.media.pause();
