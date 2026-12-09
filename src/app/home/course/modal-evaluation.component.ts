@@ -12,30 +12,18 @@ import {IonToolbar} from '@ionic/angular/ion-toolbar';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {ToastController} from '@ionic/angular/toast-controller';
 import {Lecture, ManService} from '../../man.service';
-import {Rating} from 'primeng/rating';
-import {PrimeNG} from 'primeng/config';
-import Aura from '@primeuix/themes/aura';
+import {StarRatingComponent} from '../../shared/star-rating.component';
 
 @Component({
     selector: 'app-modal-evaluation',
     templateUrl: 'modal-evaluation.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [FormsModule, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonTitle, IonToolbar, Rating, IonLabel],
+    imports: [FormsModule, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonTitle, IonToolbar, StarRatingComponent, IonLabel],
 })
 export class ModalEvaluationComponent {
     private manService = inject(ManService);
     private modalCtrl = inject(ModalController);
     private toastController = inject(ToastController);
-
-    constructor() {
-        // This modal is the app's only PrimeNG user. Applying the theme here keeps the preset in
-        // this lazily loaded chunk rather than the initial bundle; PrimeNG components restyle
-        // themselves when the theme changes, so the order does not matter.
-        const primeng = inject(PrimeNG);
-        if (!primeng.theme()) {
-            primeng.setThemeConfig({theme: {preset: Aura}});
-        }
-    }
 
     @Input() video?: Lecture;
     result: {
