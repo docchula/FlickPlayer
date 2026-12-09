@@ -145,7 +145,7 @@ describe('ModalDocumentComponent', () => {
         expect(modalDismiss).toHaveBeenCalledWith({seconds: 0}, 'seek');
     });
 
-    it('replaces timestamp buttons with plain text when printing', async () => {
+    it('removes timestamp buttons from the printout', async () => {
         fixture.autoDetectChanges();
         TestBed.inject(ApplicationRef).tick();
         await fixture.whenStable();
@@ -157,8 +157,8 @@ describe('ModalDocumentComponent', () => {
 
         const printed = new DOMParser().parseFromString(srcdoc, 'text/html');
         expect(printed.querySelectorAll('button').length).toBe(0);
-        expect(printed.querySelector('.markdown-body')?.textContent).toContain('[00:12:34]');
-        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('Play from 12:34');
+        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('[00:12:34]');
+        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('12:34');
         // Live modal DOM keeps its interactive buttons intact
         expect(fixture.nativeElement.querySelectorAll('button.doc-timestamp').length).toBe(3);
     });

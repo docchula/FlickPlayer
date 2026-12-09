@@ -291,9 +291,8 @@ export class ModalDocumentComponent implements OnInit {
         ].filter(Boolean).join('');
 
         const printBody = markdownEl.cloneNode(true) as HTMLElement;
-        printBody.querySelectorAll<HTMLElement>('button.doc-timestamp').forEach(button => {
-            button.replaceWith(document.createTextNode(button.dataset['timestamp'] ?? button.textContent ?? ''));
-        });
+        // Timestamps only make sense for seeking the video, so they are left out of the printout.
+        printBody.querySelectorAll('button.doc-timestamp').forEach(button => button.remove());
         await renderMermaidForPrint(printBody).catch(() => undefined);
 
         const bodyHtml = [
