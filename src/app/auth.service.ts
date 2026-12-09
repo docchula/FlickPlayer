@@ -1,5 +1,5 @@
 import {inject, Injectable} from '@angular/core';
-import {Auth, getRedirectResult, GoogleAuthProvider, idToken, signInWithPopup, signInWithRedirect, signOut, user, User} from '@angular/fire/auth';
+import {Auth, getRedirectResult, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, user, User} from '@angular/fire/auth';
 import {BehaviorSubject, Subscription} from 'rxjs';
 
 @Injectable({
@@ -7,21 +7,13 @@ import {BehaviorSubject, Subscription} from 'rxjs';
 })
 export class AuthService {
     private auth: Auth = inject(Auth);
-    idToken$ = idToken(this.auth);
-    idTokenSubscription: Subscription;
     user$ = user(this.auth);
     userSubscription: Subscription;
 
-    private readonly idTokenSubject = new BehaviorSubject<string|null>(null);
-    public readonly idToken = this.idTokenSubject.asObservable();
     private readonly userSubject = new BehaviorSubject<User|null>(null);
     public readonly user = this.userSubject.asObservable();
 
     constructor() {
-        this.idTokenSubscription = this.idToken$.subscribe((token: string | null) => {
-            console.log('idToken refreshed');
-            this.idTokenSubject.next(token);
-        });
         this.userSubscription = this.user$.subscribe((aUser: User | null) => {
             this.userSubject.next(aUser);
         });

@@ -1,9 +1,9 @@
 import {inject, Injectable} from '@angular/core';
-import {HttpClient, HttpHeaders} from '@angular/common/http';
+import {HttpClient, HttpContext} from '@angular/common/http';
 import {combineLatestWith, Observable, of, startWith, takeUntil, timer} from 'rxjs';
 import {catchError, map, shareReplay, switchMap, take, timeout} from 'rxjs/operators';
 import {PlayHistory, PlayHistoryValue, PlayTrackerService} from './play-tracker.service';
-import {AuthService} from './auth.service';
+import {WITH_ID_TOKEN} from './id-token.interceptor';
 
 
 @Injectable({
@@ -16,15 +16,9 @@ export class ManService {
     private videoList: Observable<CourseListResponse>;
     private endpoint = ['https://flick-man-app.docchula.com/', 'https://flick-man-cdn.docchula.com/'];
     private originalEndpoint = ['https://flick-man-cdn.docchula.com/'];
-    private httpOptions = {
-        headers: new HttpHeaders({
-            Authorization: ''
-        })
-    };
+    private httpOptions = {context: new HttpContext().set(WITH_ID_TOKEN, true)};
 
     constructor() {
-        const authService = inject(AuthService);
-
         // remoteConfig: RemoteConfig
         /* if (environment.production) {
             // Get endpoint config
@@ -34,12 +28,6 @@ export class ManService {
                 this.originalEndpoint = w;
             });
         } */
-        // Get authentication data
-        authService.idToken.subscribe(idToken => this.setIdToken(idToken));
-    }
-
-    setIdToken(idToken: string) {
-        this.httpOptions.headers = this.httpOptions.headers.set('Authorization', 'Bearer ' + idToken);
     }
 
     getVideoList(): Observable<CourseListResponse> {
@@ -127,10 +115,6 @@ export class ManService {
             }`,
             variables: {id: videoId},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-            return of(null);
-        }
         return this.http.post<{ data: { video: LectureDocInfo | null } }>(
             this.getEndpointLocation() + 'graphql',
             body,
@@ -213,9 +197,7 @@ export class ManService {
     }
 
     get<T>(path: string, options?: object): Observable<T> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-        } else if (!this.getEndpointLocation()) {
+        if (!this.getEndpointLocation()) {
             console.error('ManService endpoint is not set.');
         } else {
             return this.http.get<T>(this.getEndpointLocation() + path, {...this.httpOptions, ...options});
@@ -224,9 +206,7 @@ export class ManService {
     }
 
     post<T>(path: string, body: object, options?: object): Observable<T> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-        } else if (!this.getEndpointLocation()) {
+        if (!this.getEndpointLocation()) {
             console.error('ManService endpoint is not set.');
         } else {
             return this.http.post<T>(this.getEndpointLocation() + path, body, {...this.httpOptions, ...options});
@@ -235,13 +215,9 @@ export class ManService {
     }
 
     /**
-     * Runs a GraphQL operation. Emits null when no ID token is set, and errors when the response has errors and no data.
+     * Runs a GraphQL operation. Emits null when no user is signed in, and errors when the response has errors and no data.
      */
     private graphql<T>(query: string, variables: object = {}): Observable<T | null> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-            return of(null);
-        }
         return this.http.post<{ data?: T | null, errors?: { message: string }[] }>(
             this.getEndpointLocation() + 'graphql',
             {query, variables},
@@ -291,10 +267,6 @@ export class ManService {
             }`,
             variables: {where: {OR: or}},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-            return of([]);
-        }
         return this.http.post<{ data: { videos: { data: SearchVideoResult[] } } }>(
             this.getEndpointLocation() + 'graphql',
             body,
@@ -316,10 +288,6 @@ export class ManService {
             }`,
             variables: {query: trimmed.substring(0, 500), first},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
-            console.error('ManService ID token is not set.');
-            return of([]);
-        }
         return this.http.post<{
             data?: { searchDocuments: { hits: DocumentSearchHit[] } | null } | null,
             errors?: { message: string }[],
@@ -352,9 +320,6 @@ export class ManService {
     }
 
     /*patch(path: string, body): Observable<Object> {
-        if (this.httpOptions.headers.get('Authorization').length < 5) {
-            console.error('ManService ID token is not set.');
-        }
         return this.http.patch(ManEndpoint + path, body, this.httpOptions);
     }*/
 }
@@ -363,7 +328,6 @@ export const ManServiceStub: Partial<ManService> = {
     getVideosInCourse: () => of({lectures: {}, key: '', category: '', name: ''}),
     getVideoList: () => of({years: {}, last_fetched_at: '', last_played: null}),
     getPlayStats: () => of(null),
-    setIdToken: () => {},
 };
 
 const HOME_QUERY = `query Home {

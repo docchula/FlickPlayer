@@ -65,12 +65,12 @@ async function flushMicrotasks(turns = 10): Promise<void> {
 
 describe('WelcomePage.goToHome', () => {
     let component: WelcomePage;
-    let manService: jasmine.SpyObj<Pick<ManService, 'setIdToken' | 'checkAuthorization' | 'changeEndpoint'>>;
+    let manService: jasmine.SpyObj<Pick<ManService, 'checkAuthorization' | 'changeEndpoint'>>;
     let router: jasmine.SpyObj<Pick<Router, 'navigate'>>;
     let alertSpy: jasmine.Spy;
 
     beforeEach(() => {
-        manService = jasmine.createSpyObj('ManService', ['setIdToken', 'checkAuthorization', 'changeEndpoint']);
+        manService = jasmine.createSpyObj('ManService', ['checkAuthorization', 'changeEndpoint']);
         router = jasmine.createSpyObj('Router', ['navigate']);
 
         TestBed.configureTestingModule({
@@ -84,20 +84,20 @@ describe('WelcomePage.goToHome', () => {
         });
         component = TestBed.inject(WelcomePage);
         alertSpy = spyOn(component, 'alertError').and.returnValue(Promise.resolve());
-        component.user.set({getIdToken: () => Promise.resolve('token')} as never);
+        component.user.set({} as never);
     });
 
     it('ngOnDestroy() does not throw when ngOnInit never set up the auth-state subscription', () => {
         expect(() => component.ngOnDestroy()).not.toThrow();
     });
 
-    it('navigates straight home without fetching a token when already auth-checked', () => {
+    it('navigates straight home without checking authorization again when already auth-checked', () => {
         component.isAuthChecked = true;
 
         component.goToHome();
 
         expect(router.navigate).toHaveBeenCalledWith(['/home']);
-        expect(manService.setIdToken).not.toHaveBeenCalled();
+        expect(manService.checkAuthorization).not.toHaveBeenCalled();
     });
 
     it('does nothing when no user is signed in', async () => {
@@ -105,7 +105,7 @@ describe('WelcomePage.goToHome', () => {
 
         await component.goToHome();
 
-        expect(manService.setIdToken).not.toHaveBeenCalled();
+        expect(manService.checkAuthorization).not.toHaveBeenCalled();
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
@@ -185,7 +185,7 @@ describe('WelcomePage.login', () => {
                 {provide: Router, useValue: jasmine.createSpyObj('Router', ['navigate'])},
                 {
                     provide: ManService,
-                    useValue: jasmine.createSpyObj('ManService', ['setIdToken', 'checkAuthorization', 'changeEndpoint']),
+                    useValue: jasmine.createSpyObj('ManService', ['checkAuthorization', 'changeEndpoint']),
                 },
                 {provide: AuthService, useValue: authService},
                 {provide: LoadingController, useValue: loadingCtrl},

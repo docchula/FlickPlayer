@@ -1,12 +1,12 @@
 import {fakeAsync, TestBed, tick} from '@angular/core/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withInterceptors} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {of, Subject} from 'rxjs';
 import {ManService} from './man.service';
-import {AuthService} from './auth.service';
 import {PlayTrackerService} from './play-tracker.service';
 import { provideZonelessChangeDetection } from '@angular/core';
 import {Auth} from '@angular/fire/auth';
+import {idTokenInterceptor} from './id-token.interceptor';
 
 describe('ManService', () => {
     let service: ManService;
@@ -15,7 +15,6 @@ describe('ManService', () => {
     let playTrackerEndpoints: string[] = [];
 
     const APP_ENDPOINT = 'https://flick-man-app.docchula.com/';
-    const VALID_TOKEN = 'x'.repeat(40);
 
     beforeEach(() => {
         playTrackerUpdate = null;
@@ -25,10 +24,8 @@ describe('ManService', () => {
                 provideZonelessChangeDetection,
                 provideHttpClient(),
                 provideHttpClientTesting(),
-                // AuthService can't be constructed without real Firebase (see plan);
-                // PlayTrackerService opens a real Mercure connection in its constructor.
-                // Both are stubbed so ManService's own logic can be tested in isolation.
-                {provide: AuthService, useValue: {idToken: of(null)}},
+                // PlayTrackerService opens a real Mercure connection in its constructor,
+                // so it is stubbed to test ManService's own logic in isolation.
                 // Reads playTrackerUpdate at call time so individual tests can vary
                 // it without needing to reconfigure the TestBed module.
                 {provide: PlayTrackerService, useValue: {retrieve: (endpoint: string) => {
@@ -45,30 +42,9 @@ describe('ManService', () => {
         httpMock.verify();
     });
 
-    describe('the Authorization gate', () => {
-        it('issues no request and returns null when no ID token has been set', done => {
-            service.get('v1/video').subscribe(result => {
-                expect(result).toBeNull();
-                done();
-            });
-            httpMock.expectNone(() => true);
-        });
-
-        it('issues the request once a sufficiently long token is set', () => {
-            service.setIdToken(VALID_TOKEN);
-            service.get('v1/video').subscribe();
-
-            const req = httpMock.expectOne(APP_ENDPOINT + 'v1/video');
-            expect(req.request.headers.get('Authorization')).toBe('Bearer ' + VALID_TOKEN);
-            req.flush({});
-        });
-    });
-
     describe('getVideoList', () => {
         const homeData = {categories: [], lastFetchedAt: null, me: null};
         const emptyList = {years: {}, last_fetched_at: null, last_played: null};
-
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
 
         it('returns the same Observable instance and dedupes the underlying HTTP request across subscribers', () => {
             const first = service.getVideoList();
@@ -151,8 +127,6 @@ describe('ManService', () => {
             recent_hours: [{date: '2026-10-10', hour: 9, sessions: 1, video_seconds: 120, actual_seconds: 60}],
         };
 
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('requests the stats of the logged-in user and unwraps them', done => {
             service.getPlayStats().subscribe(result => {
                 expect(result).toEqual(playStats);
@@ -181,8 +155,6 @@ describe('ManService', () => {
     });
 
     describe('getVideosInCourse', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('requests by courseId when provided', () => {
             service.getVideosInCourse(null, null, '42').subscribe();
             const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
@@ -284,8 +256,6 @@ describe('ManService', () => {
     });
 
     describe('searchVideos', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('returns [] without a request for queries under 2 characters', done => {
             service.searchVideos('a').subscribe(result => {
                 expect(result).toEqual([]);
@@ -317,8 +287,6 @@ describe('ManService', () => {
     });
 
     describe('searchDocuments', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('returns [] without a request for queries under 2 characters', done => {
             service.searchDocuments(' a ').subscribe(result => {
                 expect(result).toEqual([]);
@@ -351,8 +319,6 @@ describe('ManService', () => {
     });
 
     describe('checkAuthorization', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('maps a response with a success field to true', done => {
             service.checkAuthorization().subscribe(result => {
                 expect(result).toBe(true);
@@ -372,7 +338,6 @@ describe('ManService', () => {
 
     describe('changeEndpoint', () => {
         it('rotates to the next endpoint', () => {
-            service.setIdToken(VALID_TOKEN);
             service.changeEndpoint();
             service.get('v1/video').subscribe();
 
@@ -381,8 +346,6 @@ describe('ManService', () => {
     });
 
     describe('getPlayRecord merge rule', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         const progress = (videos: unknown[]) => ({data: {course: {videos}}});
 
         it('lets a play-tracker update win when the record is missing', fakeAsync(() => {
@@ -442,8 +405,6 @@ describe('ManService', () => {
     });
 
     describe('updatePlayRecord', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('sends the progress as a mutation and reports success', done => {
             const log = [{startTime: 0, endTime: 10, playbackRate: 1, createdAt: 1760000000000, updatedAt: 1760000001000}];
             service.updatePlayRecord('01ULID', 99, 10, 1.5, log).subscribe(result => {
@@ -469,8 +430,6 @@ describe('ManService', () => {
     });
 
     describe('sendEvaluation', () => {
-        beforeEach(() => service.setIdToken(VALID_TOKEN));
-
         it('sends the evaluation as a mutation and reports success', done => {
             const result = {delivery: 4, material: null, video: 5};
             service.sendEvaluation('end_play', 99, result).subscribe(response => {
@@ -486,15 +445,13 @@ describe('ManService', () => {
 });
 
 describe('ManService requests to FlickMan', () => {
-    const STALE = 'stale'.repeat(8);
     const FRESH = 'fresh'.repeat(8);
 
     it('carry the ID token Firebase holds now, not the one from sign-in', async () => {
         TestBed.configureTestingModule({
             providers: [
-                provideHttpClient(),
+                provideHttpClient(withInterceptors([idTokenInterceptor])),
                 provideHttpClientTesting(),
-                {provide: AuthService, useValue: {idToken: of(STALE)}},
                 {provide: Auth, useValue: {authStateReady: () => Promise.resolve(), currentUser: {getIdToken: () => Promise.resolve(FRESH)}}},
                 {provide: PlayTrackerService, useValue: {retrieve: () => of(null)}},
             ],
