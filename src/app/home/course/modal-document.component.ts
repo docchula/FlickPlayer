@@ -1,4 +1,4 @@
-import {afterNextRender, Component, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation} from '@angular/core';
+import {afterNextRender, Component, ElementRef, inject, Injector, Input, OnInit, signal, ViewEncapsulation, ChangeDetectionStrategy} from '@angular/core';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
@@ -212,6 +212,7 @@ function printHtml(title: string, bodyHtml: string) {
     styleUrls: ['modal-document.component.scss'],
     // [innerHTML] content doesn't get Angular's scoping attributes, so scoped styles would never match it
     encapsulation: ViewEncapsulation.None,
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonNote, IonSpinner, IonTitle, IonToolbar],
 })
 export class ModalDocumentComponent implements OnInit {

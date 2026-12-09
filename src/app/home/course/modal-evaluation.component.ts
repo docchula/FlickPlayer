@@ -1,4 +1,4 @@
-import {Component, inject, Input} from '@angular/core';
+import {Component, inject, Input, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 
 import {IonButton} from '@ionic/angular/ion-button';
@@ -19,6 +19,7 @@ import Aura from '@primeuix/themes/aura';
 @Component({
     selector: 'app-modal-evaluation',
     templateUrl: 'modal-evaluation.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [FormsModule, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonTitle, IonToolbar, Rating, IonLabel],
 })
 export class ModalEvaluationComponent {

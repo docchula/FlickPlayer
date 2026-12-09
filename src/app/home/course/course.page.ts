@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, fromEvent, merge, Observable, pairwise, startWith, Subject, takeUntil, throttleTime} from 'rxjs';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CourseMembers, EvaluationRecord, Lecture, ManService} from '../../man.service';
@@ -71,6 +71,7 @@ interface TextTrackStore {
     templateUrl: './course.page.html',
     styleUrls: ['./course.page.scss'],
     schemas: [CUSTOM_ELEMENTS_SCHEMA],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader,
         IonToolbar,

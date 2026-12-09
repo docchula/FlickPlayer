@@ -1,4 +1,4 @@
-import {ApplicationRef, Component} from '@angular/core';
+import {ApplicationRef, Component, ChangeDetectionStrategy} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {IonApp} from '@ionic/angular/ion-app';
 import {ModalController} from '@ionic/angular/modal-controller';
@@ -240,7 +240,8 @@ describe('ModalDocumentComponent mermaid rendering', () => {
     });
 });
 
-@Component({selector: 'app-host', template: '<ion-app></ion-app>', imports: [IonApp]})
+@Component({selector: 'app-host', template: '<ion-app></ion-app>', changeDetection: ChangeDetectionStrategy.Eager,
+ imports: [IonApp]})
 class HostComponent {}
 
 const filler = Array.from({length: 40}, (_, i) => `Paragraph ${i} of filler text that takes some vertical room.`).join('\n\n');

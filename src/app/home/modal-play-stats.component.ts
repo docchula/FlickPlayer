@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, ElementRef, inject, Input, OnInit, viewChild} from '@angular/core';
+import {AfterViewInit, Component, ElementRef, inject, Input, OnInit, viewChild, ChangeDetectionStrategy} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
@@ -27,6 +27,7 @@ const TIP_WIDTH = 200;
     selector: 'app-modal-play-stats',
     templateUrl: 'modal-play-stats.component.html',
     styleUrls: ['modal-play-stats.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         DatePipe, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonLabel, IonSegment, IonSegmentButton, IonTitle, IonToolbar,
     ],

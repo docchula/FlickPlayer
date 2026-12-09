@@ -1,4 +1,4 @@
-import {Component, ElementRef, inject, OnDestroy, ViewChild} from '@angular/core';
+import {Component, ElementRef, inject, OnDestroy, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {AsyncPipe} from '@angular/common';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonButton} from '@ionic/angular/ion-button';
@@ -41,6 +41,7 @@ function detailValue<T>(event: Event): T | undefined {
     selector: 'app-theme-editor',
     templateUrl: './theme-editor.component.html',
     styleUrls: ['./theme-editor.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent,
         IonSegment, IonSegmentButton, IonLabel, IonItem, IonRange, IonText, IonSelect, IonSelectOption,

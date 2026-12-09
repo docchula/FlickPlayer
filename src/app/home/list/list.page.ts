@@ -1,4 +1,4 @@
-import {Component, inject, OnInit} from '@angular/core';
+import {Component, inject, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {EMPTY, Observable, of, Subject} from 'rxjs';
 import {debounceTime, distinctUntilChanged, map, switchMap, tap} from 'rxjs/operators';
@@ -31,6 +31,7 @@ export interface EnrichedSearchResult extends SearchVideoResult {
     selector: 'app-list',
     templateUrl: './list.page.html',
     styleUrls: ['./list.page.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader, IonToolbar, RouterLink, IonRouterLink, IonBackButton, IonTitle, NgStyle,
         IonButtons,

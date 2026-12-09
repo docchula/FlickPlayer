@@ -1,5 +1,5 @@
 import {fakeAsync, TestBed, tick} from '@angular/core/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withXhr} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {of, Subject} from 'rxjs';
 import {ManService} from './man.service';
@@ -22,7 +22,7 @@ describe('ManService', () => {
         TestBed.configureTestingModule({
             providers: [
                 provideZonelessChangeDetection,
-                provideHttpClient(),
+                provideHttpClient(withXhr()),
                 provideHttpClientTesting(),
                 // AuthService can't be constructed without real Firebase (see plan);
                 // PlayTrackerService opens a real Mercure connection in its constructor.
