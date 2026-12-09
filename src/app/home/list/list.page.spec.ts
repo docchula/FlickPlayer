@@ -1,10 +1,12 @@
-import {TestBed, fakeAsync, tick} from '@angular/core/testing';
-import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
+import {ComponentFixture, TestBed, fakeAsync, tick} from '@angular/core/testing';
+import {ActivatedRoute, convertToParamMap, provideRouter, Router} from '@angular/router';
 import {Analytics} from '@angular/fire/analytics';
+import {provideIonicAngular} from '@ionic/angular/provide';
 import {of, Subject} from 'rxjs';
-import {ListPage} from './list.page';
+import {filterCourseGroups, ListPage} from './list.page';
 import {ManService} from '../../man.service';
 import {ConsentService} from '../../consent.service';
+import {ThemeService} from '../../theme.service';
 
 describe('ListPage.groupByAcademicYear (pure)', () => {
     function groupByAcademicYear(courses: {name: string; is_remote: boolean; id: number; link: string[]}[]) {
@@ -64,6 +66,41 @@ describe('ListPage.formatDuration (pure)', () => {
     it('handles the 60-minute boundary', () => {
         expect(formatDuration(3600)).toBe('1h');
         expect(formatDuration(3599)).toBe('59 min');
+    });
+});
+
+describe('filterCourseGroups (pure)', () => {
+    const groups = [
+        {year: '2568', courses: [{name: 'Anatomy (2568)'}, {name: 'Médecine légale (2568)'}]},
+        {year: '2567', courses: [{name: 'Physiology (2567)'}]},
+        {year: 'Others', courses: [{name: 'พยาธิวิทยา'}]},
+    ];
+
+    function names(result: typeof groups) {
+        return result.flatMap(g => g.courses.map(c => c.name));
+    }
+
+    it('ignores case', () => {
+        expect(names(filterCourseGroups(groups, 'ANATOMY'))).toEqual(['Anatomy (2568)']);
+    });
+
+    it('ignores accents in the course name and in the query', () => {
+        expect(names(filterCourseGroups(groups, 'medecine'))).toEqual(['Médecine légale (2568)']);
+        expect(names(filterCourseGroups(groups, 'MÉDECINE LÉGALE'))).toEqual(['Médecine légale (2568)']);
+    });
+
+    it('matches a Thai name against itself but not against a word that differs by one vowel mark', () => {
+        expect(names(filterCourseGroups(groups, 'พยาธิวิทยา'))).toEqual(['พยาธิวิทยา']);
+        expect(filterCourseGroups(groups, 'พยาธุวิทยา')).toEqual([]);
+    });
+
+    it('returns the groups unchanged for an empty or whitespace query', () => {
+        expect(filterCourseGroups(groups, '')).toBe(groups);
+        expect(filterCourseGroups(groups, '   ')).toBe(groups);
+    });
+
+    it('drops a group left without courses', () => {
+        expect(filterCourseGroups(groups, 'physiology')).toEqual([{year: '2567', courses: [{name: 'Physiology (2567)'}]}]);
     });
 });
 
@@ -145,5 +182,90 @@ describe('ListPage search pipeline', () => {
         expect(results).toEqual([]);
         expect(component.isSearching).toBe(false);
         expect(manService.searchVideos).not.toHaveBeenCalled();
+    }));
+});
+
+describe('ListPage search mode (rendered)', () => {
+    let component: ListPage;
+    let fixture: ComponentFixture<ListPage>;
+    let manService: jasmine.SpyObj<Pick<ManService, 'getVideoList' | 'searchVideos'>>;
+
+    function type(value: string) {
+        component.onSearchChange({target: {value}} as unknown as Event);
+        fixture.detectChanges();
+    }
+
+    function setMode(mode: 'title' | 'course') {
+        component.onSearchModeChange(mode);
+        fixture.detectChanges();
+    }
+
+    function placeholder(): string {
+        return fixture.nativeElement.querySelector('ion-searchbar').placeholder;
+    }
+
+    function courseNames(): string[] {
+        return Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ion-item')).map(el => el.textContent.trim());
+    }
+
+    beforeEach(() => {
+        manService = jasmine.createSpyObj('ManService', ['getVideoList', 'searchVideos']);
+        manService.getVideoList.and.returnValue(of({
+            years: {'1st year': [
+                {id: 1, name: 'Anatomy (2568)', is_remote: false},
+                {id: 2, name: 'Médecine légale (2568)', is_remote: false},
+            ]},
+            last_fetched_at: '',
+            last_played: null,
+        }));
+        manService.searchVideos.and.returnValue(of([]));
+
+        TestBed.configureTestingModule({
+            imports: [ListPage],
+            providers: [
+                provideRouter([]),
+                provideIonicAngular(),
+                {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({year: '1st year'}))}},
+                {provide: ManService, useValue: manService},
+                {provide: Analytics, useValue: {}},
+                {provide: ConsentService, useValue: {current: 'unset'}},
+                {provide: ThemeService, useValue: {modeOption$: of(undefined), mode$: of('system'), modes: []}},
+            ],
+        });
+        fixture = TestBed.createComponent(ListPage);
+        component = fixture.componentInstance;
+        // The page only learns its year while the list renders, after the header binding was checked
+        component.year = '1st year';
+        fixture.detectChanges();
+    });
+
+    it('Course mode filters the rendered list by name without searching videos', fakeAsync(() => {
+        expect(courseNames()).toEqual(['Anatomy (2568)', 'Médecine légale (2568)']);
+        expect(placeholder()).toBe('Search videos in 1st year by title or lecturer...');
+
+        setMode('course');
+        type('medecine');
+        tick(300);
+
+        expect(courseNames()).toEqual(['Médecine légale (2568)']);
+        expect(manService.searchVideos).not.toHaveBeenCalled();
+        expect(placeholder()).toBe('Search courses in 1st year by name...');
+
+        type('zzz');
+        expect(fixture.nativeElement.textContent).toContain('No courses found for “zzz”');
+    }));
+
+    it('applies text typed in Title mode to the course list, and back, without searching in between', fakeAsync(() => {
+        type('anat');
+        setMode('course');
+        tick(300);
+
+        expect(courseNames()).toEqual(['Anatomy (2568)']);
+        expect(manService.searchVideos).not.toHaveBeenCalled();
+
+        setMode('title');
+        tick(300);
+
+        expect(manService.searchVideos).toHaveBeenCalledOnceWith('anat');
     }));
 });

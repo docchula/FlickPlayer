@@ -1,6 +1,6 @@
 import {Component, inject, OnInit} from '@angular/core';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {EMPTY, Observable, of, Subject} from 'rxjs';
+import {EMPTY, Observable, of, ReplaySubject} from 'rxjs';
 import {debounceTime, distinctUntilChanged, map, switchMap, tap} from 'rxjs/operators';
 import {ManService, SearchVideoResult} from '../../man.service';
 import {colorByFolderName, contrastByFolderName} from '../../../helpers';
@@ -8,12 +8,15 @@ import {IonBackButton} from '@ionic/angular/ion-back-button';
 import {IonButtons} from '@ionic/angular/ion-buttons';
 import {IonContent} from '@ionic/angular/ion-content';
 import {IonHeader} from '@ionic/angular/ion-header';
+import {IonIcon} from '@ionic/angular/ion-icon';
 import {IonItem} from '@ionic/angular/ion-item';
 import {IonLabel} from '@ionic/angular/ion-label';
 import {IonList} from '@ionic/angular/ion-list';
 import {IonListHeader} from '@ionic/angular/ion-list-header';
 import {IonRouterLink} from '@ionic/angular/ion-router-link';
 import {IonSearchbar} from '@ionic/angular/ion-searchbar';
+import {IonSegment} from '@ionic/angular/ion-segment';
+import {IonSegmentButton} from '@ionic/angular/ion-segment-button';
 import {IonSpinner} from '@ionic/angular/ion-spinner';
 import {IonTitle} from '@ionic/angular/ion-title';
 import {IonToolbar} from '@ionic/angular/ion-toolbar';
@@ -21,10 +24,26 @@ import {AsyncPipe, NgStyle} from '@angular/common';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../../consent.service';
 import {ThemeMenuComponent} from '../../shared/theme-menu.component';
+import {addIcons} from 'ionicons';
+import {bookOutline, filmOutline} from 'ionicons/icons';
 
 export interface EnrichedSearchResult extends SearchVideoResult {
     courseName?: string;
     courseYear?: string;
+}
+
+// `title` searches videos on the server; `course` filters the year's course list in the browser.
+type SearchMode = 'title' | 'course';
+
+// Only U+0300 to U+036F go, so the vowel and tone marks that tell Thai words apart stay.
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+export function filterCourseGroups<C extends { name: string }>(groups: { year: string, courses: C[] }[], query: string) {
+    const needle = fold(query.trim());
+    if (!needle) return groups;
+    return groups
+        .map(group => ({...group, courses: group.courses.filter(course => fold(course.name).includes(needle))}))
+        .filter(group => group.courses.length);
 }
 
 @Component({
@@ -36,7 +55,7 @@ export interface EnrichedSearchResult extends SearchVideoResult {
         IonButtons,
         IonContent, IonList, IonListHeader, IonItem, IonLabel, AsyncPipe,
         ThemeMenuComponent,
-        IonSearchbar, IonSpinner,
+        IonSearchbar, IonSpinner, IonSegment, IonSegmentButton, IonIcon,
     ]
 })
 export class ListPage implements OnInit {
@@ -50,13 +69,21 @@ export class ListPage implements OnInit {
     groupedList$: Observable<{ year: string, courses: { name: string, is_remote: boolean, id: number, link: string[] }[] }[]>;
 
     searchQuery = '';
+    searchMode: SearchMode = 'title';
+    // The mode switch is only shown while the search box is focused or holds a query
+    searchFocused = false;
     searchResults$: Observable<EnrichedSearchResult[]> = of([]);
     isSearching = false;
 
     /** Map of course_id (string) → { name, year } built from video list */
     private courseLookup = new Map<string, { name: string; year: string }>();
 
-    private searchInput$ = new Subject<string>();
+    // Replays the latest query, so the results view picks it up when it is shown again after Course mode
+    private searchInput$ = new ReplaySubject<string>(1);
+
+    constructor() {
+        addIcons({bookOutline, filmOutline});
+    }
 
     ngOnInit() {
         this.groupedList$ = this.route.paramMap.pipe(
@@ -116,6 +143,10 @@ export class ListPage implements OnInit {
         this.searchInput$.next(this.searchQuery);
     }
 
+    onSearchModeChange(mode: SearchMode) {
+        this.searchMode = mode;
+    }
+
     goToVideo(result: SearchVideoResult) {
         this.router.navigate(['home', 'course', result.course_id], {
             queryParams: { video: result.id }
@@ -133,6 +164,7 @@ export class ListPage implements OnInit {
 
     protected readonly colorByFolderName = colorByFolderName;
     protected readonly contrastByFolderName = contrastByFolderName;
+    protected readonly filterCourseGroups = filterCourseGroups;
 
     private groupByAcademicYear(courses: { name: string, is_remote: boolean, id: number, link: string[] }[]) {
         const groups = new Map<string, typeof courses>();
