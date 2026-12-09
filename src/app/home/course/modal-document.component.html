@@ -67,17 +67,25 @@
             <div class="markdown-body" [innerHTML]="html()"></div>
         </div>
 
-        @if (activeTab() === 'article' && (models().transcription || models().article)) {
+        @if (activeTab() === 'article' && (models().transcription || models().article || models().factChecked)) {
             <small class="ai-models">
-                by
-                @if (models().transcription) {
-                    {{ models().transcription }}
+                @if (models().factChecked) {
+                    Last updated: {{ models().factChecked }}
                 }
-                @if (models().transcription && models().article) {
+                @if ((models().transcription || models().article) && models().factChecked) {
                     &middot;
                 }
-                @if (models().article) {
-                    {{ models().article }}
+                @if (models().transcription || models().article) {
+                    by
+                    @if (models().transcription) {
+                        {{ models().transcription }}
+                    }
+                    @if (models().transcription && models().article) {
+                        &middot;
+                    }
+                    @if (models().article) {
+                        {{ models().article }}
+                    }
                 }
             </small>
         }

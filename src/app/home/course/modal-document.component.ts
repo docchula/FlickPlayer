@@ -32,7 +32,7 @@ const PRINT_STYLES = `
 @page { size: A4; margin: 18mm 15mm; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
 body { font-family: 'Google Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11pt; line-height: 1.65; color: #1f2937; margin: 0; }
-.ai-disclaimer { font-size: 9pt; color: #4b5563; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+.ai-disclaimer { font-size: 9pt; color: #4b5563; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; margin-top: 14px; }
 .lecture-meta { border-left: 4px solid #1976d2; padding-left: 12px; margin-bottom: 18px; font-size: 10.5pt; }
 h1 { font-size: 17pt; color: #111827; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin-top: 16px; page-break-after: avoid; }
 h2 { font-size: 13.5pt; color: #1e40af; margin: 18px 0 6px; page-break-after: avoid; }
@@ -63,20 +63,11 @@ export function stripFrontmatter(markdown: string): string {
 const unquote = (value: string | undefined) => value?.trim().replace(/^(["'])(.*)\1$/, '$2') || null;
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, ch => HTML_ESCAPE[ch]);
 
-const formatTimestamp = (date = new Date()) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const offset = -date.getTimezoneOffset();
-    const sign = offset >= 0 ? '+' : '-';
-    const abs = Math.abs(offset);
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-        `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
-        `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
-};
-
 // Reads the AI model names from the frontmatter without a full YAML parser (only two simple scalar fields are needed).
-export function extractModels(markdown: string): {transcription: string | null, article: string | null} {
+export function extractModels(markdown: string): {transcription: string | null, article: string | null, factChecked: string | null} {
     const lines = (markdown.match(FRONTMATTER)?.[0] ?? '').split(/\r?\n/);
     let article: string | null = null;
+    let factChecked: string | null = null;
     const transcription: string[] = [];
     let inTranscription = false;
     let inModelList = false;
@@ -86,6 +77,7 @@ export function extractModels(markdown: string): {transcription: string | null, 
             inTranscription = /^transcription:[ \t]*$/.test(line);
             inModelList = false;
             article ??= unquote(line.match(/^article_model:[ \t]*(.+?)[ \t]*$/)?.[1]);
+            factChecked ??= unquote(line.match(/^fact_checked:[ \t]*(.+?)[ \t]*$/)?.[1]);
         } else if (inTranscription) {
             const model = line.match(/^[ \t]+model:[ \t]*(.*?)[ \t]*$/);
             const item = line.match(/^[ \t]+-[ \t]+(.+?)[ \t]*$/);
@@ -102,7 +94,7 @@ export function extractModels(markdown: string): {transcription: string | null, 
             }
         }
     }
-    return {transcription: transcription.filter(Boolean).join(', ') || null, article};
+    return {transcription: transcription.filter(Boolean).join(', ') || null, article, factChecked};
 }
 
 // Loosely compares heading texts, ignoring case, punctuation and the Markdown formatting lost when rendering.
@@ -243,7 +235,7 @@ export class ModalDocumentComponent implements OnInit {
     error = signal(false);
     // Angular's [innerHTML] sanitizes this before rendering.
     html = signal('');
-    models = signal<{transcription: string | null, article: string | null}>({transcription: null, article: null});
+    models = signal<{transcription: string | null; article: string | null; factChecked: string | null}>({transcription: null, article: null, factChecked: null});
     headings = signal<DocHeading[]>([]);
     activeHeading = signal(-1);
     quiz = signal<QuizQuestion[]>([]);
@@ -291,26 +283,28 @@ export class ModalDocumentComponent implements OnInit {
         }
 
         const title = (this.video?.title || 'Transcript').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Transcript';
-        const {transcription, article} = this.models();
+        const {transcription, article, factChecked} = this.models();
         const modelText = [transcription, article].filter(Boolean).join(' · ');
-        const printedAt = formatTimestamp();
+        const footerText = [
+            factChecked && `Last updated: ${factChecked}`,
+            modelText && `by ${modelText}`,
+        ].filter(Boolean).join(' · ');
 
         const metaRows = [
             this.video && `<div><strong>Lecture:</strong> ${escapeHtml(this.video.title ?? '')}</div>`,
             this.video && `<div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>`,
-            `<div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>`,
         ].filter(Boolean).join('');
 
         const bodyHtml = [
+            `<div class="lecture-meta">${metaRows}</div>`,
+            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
+            footerText && `<small class="ai-models">${escapeHtml(footerText)}</small>`,
             `<div class="ai-disclaimer">
                 <strong>AI makes mistakes.</strong>
                 This document was generated by AI from the lecture recording and may contain errors or omissions.
                 It is based only on the speech in the recording, not the visuals, so diagrams, slides and other important information shown on screen may be missing.
                 It is not a substitute for the lecture or official course materials. Please verify important information.
             </div>`,
-            `<div class="lecture-meta">${metaRows}</div>`,
-            `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
-            modelText && `<small class="ai-models">by ${escapeHtml(modelText)}</small>`,
         ].filter(Boolean).join('');
 
         printHtml(title, bodyHtml);
