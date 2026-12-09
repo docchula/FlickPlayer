@@ -37,14 +37,14 @@ export class ModalPlayStatsComponent implements OnInit, AfterViewInit {
     private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
     private root = viewChild<ElementRef<HTMLElement>>('root');
 
-    @Input() stats: PlayStats;
+    @Input() stats!: PlayStats;
 
     readonly ranges = STATS_RANGES;
     range: StatsRange = '6m';
     /** First day of the selected range, and its totals */
-    rangeFrom: string;
-    rangeTotal: PlayStatValues;
-    week: PlayStatValues;
+    rangeFrom!: string;
+    rangeTotal!: PlayStatValues;
+    week!: PlayStatValues;
     columns: WeekColumn[] = [];
     tip: { title: string, text: string, left: number, top: number } | null = null;
     /** Most actual seconds in one day (daily heatmap) and in one hour (week heatmap), the top of each legend */
@@ -85,7 +85,7 @@ export class ModalPlayStatsComponent implements OnInit, AfterViewInit {
 
     /** Totals and daily heatmap of the selected range */
     private applyRange() {
-        const months = this.ranges.find(r => r.value === this.range).months;
+        const months = this.ranges.find(r => r.value === this.range)!.months;
         this.rangeFrom = rangeStart(this.stats, months);
         this.rangeTotal = sumFrom(this.stats, this.rangeFrom);
         this.maxDay = maxDayActual(this.stats, this.rangeFrom);

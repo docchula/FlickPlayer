@@ -270,9 +270,9 @@ describe('ModalDocumentComponent presented', () => {
             await modal.present();
             await new Promise(r => setTimeout(r, 1500));
             const content = modal.querySelector('ion-content');
-            const scrollEl = await content.getScrollElement();
+            const scrollEl = await content!.getScrollElement();
             const heading = Array.from(modal.querySelectorAll('h2')).find(h => h.textContent === 'Mitral valve');
-            const headingTop = heading.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+            const headingTop = heading!.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
             expect(scrollEl.scrollTop).toBeGreaterThan(1000);
             expect(Math.abs(headingTop)).toBeLessThan(5);
             await modal.dismiss();
@@ -299,9 +299,9 @@ describe('ModalDocumentComponent presented', () => {
             await new Promise(r => setTimeout(r, 300));
 
             const content = modal.querySelector('ion-content');
-            const scrollEl = await content.getScrollElement();
+            const scrollEl = await content!.getScrollElement();
             const heading = Array.from(modal.querySelectorAll('h2')).find(h => h.textContent === 'Mitral valve');
-            const headingTop = heading.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+            const headingTop = heading!.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
 
             expect(svg.getBoundingClientRect().height).toBeGreaterThan(0);
             expect(scrollEl.scrollTop).toBeGreaterThan(1000);

@@ -52,7 +52,7 @@ export class WelcomePage implements OnInit, OnDestroy {
   private loginAbortController: AbortController | null = null;
   private activeLoginLoading: HTMLIonLoadingElement | null = null;
 
-  authStateSubscription: Subscription;
+  authStateSubscription?: Subscription;
   isAuthChecked = false;
   readonly isSigningIn = signal(false);
   readonly user = signal<User | null>(null);

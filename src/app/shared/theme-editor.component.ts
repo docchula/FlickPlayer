@@ -53,7 +53,7 @@ export class ThemeEditorComponent implements OnDestroy {
     private modalCtrl = inject(ModalController);
     private alertCtrl = inject(AlertController);
 
-    @ViewChild('fileInput') fileInput: ElementRef<HTMLInputElement>;
+    @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
 
     protected readonly colorRoles = COLOR_ROLES;
     /** The colour the palette below sets. */

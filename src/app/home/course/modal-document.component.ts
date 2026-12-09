@@ -221,7 +221,7 @@ export class ModalDocumentComponent implements OnInit {
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
     private injector = inject(Injector);
 
-    @Input() video: Pick<Lecture, 'id' | 'title' | 'lecturer'>;
+    @Input() video!: Pick<Lecture, 'id' | 'title' | 'lecturer'>;
     // Section to scroll to once loaded, as `Title > Heading > Subheading` (from a search hit).
     @Input() headingPath?: string;
     // Shows a button that dismisses the modal with the `watch` role, for when it is opened outside the player.

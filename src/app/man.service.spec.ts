@@ -191,7 +191,7 @@ describe('ManService', () => {
 
         it('finds the course id from the video list when only year and name are given', done => {
             service.getVideosInCourse('1st year', 'Anatomy', null).subscribe(result => {
-                expect(result.name).toBe('Anatomy');
+                expect(result!.name).toBe('Anatomy');
                 done();
             });
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({
@@ -216,8 +216,8 @@ describe('ManService', () => {
 
         it('appends the stream key to the thumbnail track and leaves a missing track null', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
-                expect(result.lectures['1'].thumbnail_track).toBe('https://flick-streamer.docchula.com/videos/e-learning/m.vtt?key=a%2Bb');
-                expect(result.lectures['2'].thumbnail_track).toBeNull();
+                expect(result!.lectures['1'].thumbnail_track).toBe('https://flick-streamer.docchula.com/videos/e-learning/m.vtt?key=a%2Bb');
+                expect(result!.lectures['2'].thumbnail_track).toBeNull();
                 done();
             });
 
@@ -238,8 +238,8 @@ describe('ManService', () => {
 
         it('builds source/attachment src, appends ?key= only for docchula sources, and normalizes attachment names', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
-                const lecture = result.lectures['1'];
-                expect(result.key).toBe('secret');
+                const lecture = result!.lectures['1'];
+                expect(result!.key).toBe('secret');
                 expect(lecture.id).toBe(1);
                 expect(lecture.date).toBe('2026-01-02');
                 expect(lecture.has_document).toBeTrue();
@@ -387,7 +387,7 @@ describe('ManService', () => {
         it('lets a play-tracker update win when the record is missing', fakeAsync(() => {
             playTrackerUpdate = {video_id: 99, end_time: 50, played_at: '2024-01-02'};
 
-            let result: {records: Record<number, unknown>};
+            let result!: {records: Record<number, unknown>};
             // stopPolling must never emit during the test: takeUntil subscribes to its
             // notifier immediately, so of(false) would complete the whole chain before
             // the timer even fires.
@@ -406,7 +406,7 @@ describe('ManService', () => {
         it('keeps the existing record when it is newer than the update', fakeAsync(() => {
             playTrackerUpdate = {video_id: 99, end_time: 10, played_at: '2024-01-01'};
 
-            let result: {records: Record<number, unknown>};
+            let result!: {records: Record<number, unknown>};
             const sub = service.getPlayRecord(null, null, '42', new Subject()).subscribe(r => result = r);
             tick(1);
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush(progress([
@@ -418,7 +418,7 @@ describe('ManService', () => {
         }));
 
         it('maps the evaluations by video id', fakeAsync(() => {
-            let result: { evaluations: Record<number, unknown> };
+            let result!: { evaluations: Record<number, unknown> };
             const sub = service.getPlayRecord(null, null, '42', new Subject()).subscribe(r => result = r);
             tick(1);
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush(progress([

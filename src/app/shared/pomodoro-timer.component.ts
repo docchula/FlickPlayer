@@ -356,7 +356,7 @@ export class PomodoroTimerComponent implements OnInit, OnDestroy {
     private popoverCtrl = inject(PopoverController);
 
     durationFields: DurationField[] = DURATION_FIELDS;
-    currentDurations: PomodoroDurations;
+    currentDurations!: PomodoroDurations;
 
     isCollapsed = true;
 

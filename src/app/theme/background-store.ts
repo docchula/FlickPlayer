@@ -66,6 +66,9 @@ function drawScaled(source: CanvasImageSource, width: number, height: number): H
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext('2d');
+    if (!context) {
+        throw new Error('Canvas 2D context is unavailable.');
+    }
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     return canvas;
 }

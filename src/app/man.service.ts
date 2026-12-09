@@ -13,7 +13,7 @@ export class ManService {
     private http = inject(HttpClient);
     private playTracker = inject(PlayTrackerService);
 
-    private videoList: Observable<CourseListResponse>;
+    private videoList?: Observable<CourseListResponse | null>;
     private endpoint = ['https://flick-man-app.docchula.com/', 'https://flick-man-cdn.docchula.com/'];
     private originalEndpoint = ['https://flick-man-cdn.docchula.com/'];
     private httpOptions = {
@@ -38,11 +38,11 @@ export class ManService {
         authService.idToken.subscribe(idToken => this.setIdToken(idToken));
     }
 
-    setIdToken(idToken: string) {
+    setIdToken(idToken: string | null) {
         this.httpOptions.headers = this.httpOptions.headers.set('Authorization', 'Bearer ' + idToken);
     }
 
-    getVideoList(): Observable<CourseListResponse> {
+    getVideoList(): Observable<CourseListResponse | null> {
         if (!this.videoList) {
             this.videoList = this.graphql<HomeQueryData>(HOME_QUERY).pipe(
                 map(data => data ? toCourseListResponse(data) : null),
@@ -127,7 +127,7 @@ export class ManService {
             }`,
             variables: {id: videoId},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
             return of(null);
         }
@@ -138,7 +138,7 @@ export class ManService {
         ).pipe(map(response => response?.data?.video ?? null));
     }
 
-    getPlayRecord(year: string, course: string, courseId: string | null, stopPolling: Observable<boolean>): Observable<{
+    getPlayRecord(year: string | null, course: string | null, courseId: string | null, stopPolling: Observable<boolean>): Observable<{
         records: PlayHistory,
         evaluations: { [key: number]: EvaluationRecord },
     }> {
@@ -151,7 +151,7 @@ export class ManService {
             combineLatestWith(this.playTracker.retrieve(this.getEndpointLocation()).pipe(startWith(null))),
             map(([data, update]) => {
                 const records = data?.records ?? {};
-                if (update) {
+                if (update?.video_id !== undefined) {
                     if (!records[update.video_id] ||
                         (records[update.video_id].played_at < update.played_at)) {
                         records[update.video_id] = update;
@@ -166,7 +166,7 @@ export class ManService {
         );
     }
 
-    updatePlayRecord(uid: string, video_id: string | number, progress: number, speed: number, log: object[]): Observable<JSend<null>> {
+    updatePlayRecord(uid: string, video_id: string | number, progress: number, speed: number, log: object[]): Observable<JSend<null> | null> {
         return this.graphql<{ updatePlayRecord: { video_id: string } }>(UPDATE_PLAY_RECORD, {
             uid,
             video_id: String(video_id),
@@ -196,7 +196,7 @@ export class ManService {
         delivery: number | null,
         material: number | null,
         video: number | null
-    }): Observable<JSend<null>> {
+    }): Observable<JSend<null> | null> {
         return this.graphql<{ updateVideoEvaluation: { video_id: string } }>(UPDATE_VIDEO_EVALUATION, {
             video_id: String(video),
             type,
@@ -205,15 +205,23 @@ export class ManService {
     }
 
     checkAuthorization(): Observable<boolean> {
-        return this.get<object>('v1/auth_check').pipe(timeout(8000), map(a => a.hasOwnProperty('success')));
+        return this.get<object>('v1/auth_check').pipe(timeout(8000), map(a => {
+            if (!a) {
+                throw new Error('ManService ID token or endpoint is not set.');
+            }
+            return a.hasOwnProperty('success');
+        }));
     }
 
     changeEndpoint() {
-        this.endpoint.push(this.endpoint.shift());
+        const current = this.endpoint.shift();
+        if (current !== undefined) {
+            this.endpoint.push(current);
+        }
     }
 
-    get<T>(path: string, options?: object): Observable<T> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+    get<T>(path: string, options?: object): Observable<T | null> {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
         } else if (!this.getEndpointLocation()) {
             console.error('ManService endpoint is not set.');
@@ -223,8 +231,8 @@ export class ManService {
         return of(null);
     }
 
-    post<T>(path: string, body: object, options?: object): Observable<T> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+    post<T>(path: string, body: object, options?: object): Observable<T | null> {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
         } else if (!this.getEndpointLocation()) {
             console.error('ManService endpoint is not set.');
@@ -238,7 +246,7 @@ export class ManService {
      * Runs a GraphQL operation. Emits null when no ID token is set, and errors when the response has errors and no data.
      */
     private graphql<T>(query: string, variables: object = {}): Observable<T | null> {
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
             return of(null);
         }
@@ -264,7 +272,7 @@ export class ManService {
         return this.getVideoList().pipe(
             take(1),
             map(list => {
-                const found = list?.years?.[year]?.find(c => c.name === course);
+                const found = year ? list?.years?.[year]?.find(c => c.name === course) : undefined;
                 return found ? String(found.id) : null;
             }),
         );
@@ -291,7 +299,7 @@ export class ManService {
             }`,
             variables: {where: {OR: or}},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
             return of([]);
         }
@@ -316,7 +324,7 @@ export class ManService {
             }`,
             variables: {query: trimmed.substring(0, 500), first},
         };
-        if (this.httpOptions.headers.get('Authorization').length < 30) {
+        if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
             return of([]);
         }
@@ -342,6 +350,10 @@ export class ManService {
         }
         return this.patch('students/' + this.email, requestBody);
     }*/
+
+    private hasIdToken(): boolean {
+        return (this.httpOptions.headers.get('Authorization') ?? '').length >= 30;
+    }
 
     private getEndpointLocation(): string {
         if (this.endpoint.length > 0) {
@@ -501,7 +513,7 @@ function toCourseListResponse(data: HomeQueryData): CourseListResponse {
     };
 }
 
-function toCourseMembers(videos: CourseQueryData['course']['videos']): CourseMembers {
+function toCourseMembers(videos: NonNullable<CourseQueryData['course']>['videos']): CourseMembers {
     const members: CourseMembers = {};
     for (const video of videos) {
         members[video.id] = {
@@ -519,7 +531,7 @@ function toCourseMembers(videos: CourseQueryData['course']['videos']): CourseMem
     return members;
 }
 
-function toProgress(videos: ProgressQueryData['course']['videos']): { records: PlayHistory, evaluations: { [key: number]: EvaluationRecord } } {
+function toProgress(videos: NonNullable<ProgressQueryData['course']>['videos']): { records: PlayHistory, evaluations: { [key: number]: EvaluationRecord } } {
     const records: PlayHistory = {};
     const evaluations: { [key: number]: EvaluationRecord } = {};
     for (const video of videos) {
@@ -589,7 +601,7 @@ export interface EvaluationRecord {
 
 export interface Lecture {
     title: string;
-    lecturer: string;
+    lecturer: string | null;
     date: string | null;
     id?: number; // Server-side ID
     identifier?: string; // Client-side ID, deprecated
@@ -617,7 +629,7 @@ export interface Lecture {
     course?: {
         id: number;
         name: string;
-        category: string;
+        category: string | null;
     };
 }
 

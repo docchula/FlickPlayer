@@ -37,7 +37,7 @@ export class ModalEvaluationComponent {
         }
     }
 
-    @Input() video: Lecture;
+    @Input() video?: Lecture;
     result: {
         delivery: number | null;
         material: number | null;
@@ -53,9 +53,9 @@ export class ModalEvaluationComponent {
     }
 
     confirm() {
-        if (this.video && (this.result.delivery || this.result.material || this.result.video)) {
+        if (this.video?.id !== undefined && (this.result.delivery || this.result.material || this.result.video)) {
             this.manService.sendEvaluation('end_play', this.video.id, this.result).subscribe(res => {
-                if (res.status === 'success') {
+                if (res?.status === 'success') {
                     void this.presentToast();
                 }
             });

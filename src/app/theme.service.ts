@@ -687,7 +687,10 @@ export class ThemeService {
             cancelAnimationFrame(this.tweenFrame);
             this.tweenFrame = null;
         }
-        const moves = [...previous].map(([name, from]) => ({name, from, to: parseTriplet(target[name])}));
+        const moves = [...previous].flatMap(([name, from]) => {
+            const to = parseTriplet(target[name]);
+            return to ? [{name, from, to}] : [];
+        });
         if (!moves.length) {
             return;
         }
@@ -801,7 +804,7 @@ export class ThemeService {
         const guestSettings = this.userId === GUEST_ID ? this.settings : null;
         this.userId = uid;
         const stored = this.readLocal(uid);
-        const adoptGuest = guestSettings && guestSettings.updatedAt > stored.updatedAt;
+        const adoptGuest = guestSettings !== null && guestSettings.updatedAt > stored.updatedAt;
         this.savedColorsSubject.next(this.readSavedColors(uid));
         this.apply(adoptGuest ? guestSettings : stored, adoptGuest);
     }
