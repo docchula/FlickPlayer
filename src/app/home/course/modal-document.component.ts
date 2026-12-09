@@ -13,6 +13,7 @@ import {ModalController} from '@ionic/angular/modal-controller';
 import {addIcons} from 'ionicons';
 import {closeOutline, playOutline, printOutline} from 'ionicons/icons';
 import {Lecture, ManService} from '../../man.service';
+import {renderMermaidForPrint, renderMermaidBlocks} from './mermaid-diagrms';
 import {markedWithMath, renderMath} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
@@ -44,6 +45,8 @@ pre { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 4px; paddin
 code { background: #f3f4f6; padding: 1px 4px; border-radius: 3px; font-size: 9.5pt; }
 pre code { background: none; padding: 0; }
 img { max-width: 100%; height: auto; page-break-inside: avoid; }
+.mermaid-diagram { --pele-bg: #ffffff; --pele-fg: #100f0f; --pele-muted: #6f6e69; --pele-line: #100f0f; --pele-surface: #f2f0e5; --pele-surface-alt: #e6e4d9; --pele-border: #cecdc3; --pele-accent: #205ea6; --pele-radius: 4px; --pele-font: 'Google Sans', 'Noto Sans Thai', sans-serif; margin: 12px 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+.mermaid-diagram svg { max-width: 100%; height: auto; }
 .ai-models { display: block; margin-top: 20px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.5pt; color: #6b7280; }
 `;
 
@@ -252,6 +255,7 @@ export class ModalDocumentComponent implements OnInit {
                     // The math placeholders only exist in the DOM once the sanitized HTML has been rendered.
                     afterNextRender(() => {
                         renderMath(this.host.nativeElement);
+                        void this.renderDiagrams(target);
                         if (target !== null) {
                             this.scrollWhenShown(target);
                         }
@@ -266,7 +270,7 @@ export class ModalDocumentComponent implements OnInit {
         });
     }
 
-    printPdf() {
+    async printPdf() {
         const markdownEl = this.host.nativeElement.querySelector<HTMLElement>('.markdown-body');
         if (!markdownEl) {
             return;
@@ -285,6 +289,12 @@ export class ModalDocumentComponent implements OnInit {
             this.video && `<div><strong>Instructor:</strong> ${escapeHtml(this.video.lecturer ?? '')}</div>`,
         ].filter(Boolean).join('');
 
+        const printBody = markdownEl.cloneNode(true) as HTMLElement;
+        printBody.querySelectorAll<HTMLElement>('button.doc-timestamp').forEach(button => {
+            button.replaceWith(document.createTextNode(button.dataset['timestamp'] ?? button.textContent ?? ''));
+        });
+        await renderMermaidForPrint(printBody).catch(() => undefined);
+
         const bodyHtml = [
             `<div class="lecture-meta">${metaRows}</div>`,
             `<div class="markdown-body">${markdownEl.innerHTML}</div>`,
@@ -298,6 +308,15 @@ export class ModalDocumentComponent implements OnInit {
         ].filter(Boolean).join('');
 
         printHtml(title, bodyHtml);
+    }
+
+    // Draws the Mermaid blocks with Pele, then scrolls to the requested heading. Diagrams change the height of the
+    // content above a heading, so the scroll has to wait for them.
+    private async renderDiagrams(target: number | null) {
+        await renderMermaidBlocks(this.host.nativeElement).catch(() => undefined);
+        if (target !== null) {
+            this.scrollWhenShown(target);
+        }
     }
 
     // Collect h1-h3 for the outline. The sanitizer strips id attributes, so headings are looked up by index later.

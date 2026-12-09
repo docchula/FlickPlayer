@@ -161,3 +161,10 @@ ion-modal.modal-document {
         display: none;
     }
 }
+
+.markdown-body .mermaid-diagram {
+    --pele-font: 'Google Sans', 'Noto Sans Thai', sans-serif;
+    margin: 1em auto;
+    text-align: center;
+    svg { display: block; margin-inline: auto; max-width: 100%; height: auto; }
+}
