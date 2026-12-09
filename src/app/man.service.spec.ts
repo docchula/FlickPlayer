@@ -6,6 +6,7 @@ import {ManService} from './man.service';
 import {AuthService} from './auth.service';
 import {PlayTrackerService} from './play-tracker.service';
 import { provideZonelessChangeDetection } from '@angular/core';
+import {Auth} from '@angular/fire/auth';
 
 describe('ManService', () => {
     let service: ManService;
@@ -481,5 +482,30 @@ describe('ManService', () => {
             expect(req.request.body.variables).toEqual({video_id: '99', type: 'end_play', result});
             req.flush({data: {updateVideoEvaluation: {video_id: '99'}}});
         });
+    });
+});
+
+describe('ManService requests to FlickMan', () => {
+    const STALE = 'stale'.repeat(8);
+    const FRESH = 'fresh'.repeat(8);
+
+    it('carry the ID token Firebase holds now, not the one from sign-in', async () => {
+        TestBed.configureTestingModule({
+            providers: [
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                {provide: AuthService, useValue: {idToken: of(STALE)}},
+                {provide: Auth, useValue: {authStateReady: () => Promise.resolve(), currentUser: {getIdToken: () => Promise.resolve(FRESH)}}},
+                {provide: PlayTrackerService, useValue: {retrieve: () => of(null)}},
+            ],
+        });
+        const httpMock = TestBed.inject(HttpTestingController);
+
+        TestBed.inject(ManService).getPlayStats().subscribe();
+        await new Promise(resolve => setTimeout(resolve));
+
+        const req = httpMock.expectOne('https://flick-man-app.docchula.com/graphql');
+        expect(req.request.headers.get('Authorization')).toBe('Bearer ' + FRESH);
+        req.flush({data: {me: null}});
     });
 });
