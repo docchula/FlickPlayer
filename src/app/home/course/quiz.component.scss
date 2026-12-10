@@ -1,0 +1,99 @@
+:host {
+    display: block;
+    width: 100%;
+}
+
+.quiz-card {
+    margin: 0.75rem 0 0 0;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    box-shadow: var(--flick-welcome-card-shadow, 0 4px 16px rgba(0, 0, 0, 0.08));
+}
+
+.quiz-header {
+    cursor: pointer;
+    padding: 0.75rem 1rem;
+}
+
+.quiz-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.collapse-icon {
+    font-size: 1.2rem;
+    color: var(--ion-color-medium);
+}
+
+.quiz-content {
+    padding: 0 1rem 1rem 1rem;
+}
+
+.quiz-disclaimer,
+.quiz-feedback {
+    display: block;
+    padding: 0.6rem 0.85rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    border-left: 4px solid var(--ion-color-medium);
+    background: var(--ion-color-step-100, #f4f4f4);
+}
+
+.quiz-disclaimer { border-left-color: var(--ion-color-warning); }
+
+.quiz-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.75rem 0 1rem;
+    font-weight: 600;
+}
+
+.quiz-question {
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--ion-color-step-200, #ddd);
+    border-radius: 8px;
+}
+
+.quiz-prompt {
+    margin: 0 0 0.75rem;
+    line-height: 1.5;
+}
+
+.quiz-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.quiz-choice {
+    text-align: left;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--ion-color-step-250, #ccc);
+    border-radius: 6px;
+    background: var(--ion-background-color, transparent);
+    color: var(--ion-text-color, inherit);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover { border-color: var(--ion-color-primary); }
+    &.correct {
+        border-color: var(--ion-color-success);
+        background: rgba(var(--ion-color-success-rgb, 45, 211, 111), 0.14);
+    }
+    &.wrong {
+        border-color: var(--ion-color-danger);
+        background: rgba(var(--ion-color-danger-rgb, 235, 68, 90), 0.14);
+    }
+}
+
+.quiz-feedback {
+    margin-top: 0.75rem;
+
+    &.correct { border-left-color: var(--ion-color-success); }
+    &.wrong { border-left-color: var(--ion-color-danger); }
+}
