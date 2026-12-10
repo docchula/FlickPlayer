@@ -114,6 +114,9 @@
                 </ion-list>
                 }
                 }
+                @if (currentVideo?.id && currentVideo.has_document) {
+                <app-quiz [videoId]="currentVideo.id"></app-quiz>
+                }
                 <!-- Pomodoro Timer Widget -->
                 <app-pomodoro-timer></app-pomodoro-timer>
             </ion-col>

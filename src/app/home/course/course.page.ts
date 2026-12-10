@@ -36,6 +36,7 @@ import {arrowDownOutline, arrowUpOutline, checkmarkOutline, closeOutline, docume
 import {ulid} from 'ulid';
 import {AsyncPipe, DatePipe, DecimalPipe, NgClass} from '@angular/common';
 import {PomodoroTimerComponent} from '../../shared/pomodoro-timer.component';
+import {QuizComponent} from './quiz.component';
 import {ThemeMenuComponent} from '../../shared/theme-menu.component';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../../consent.service';
@@ -101,6 +102,7 @@ interface TextTrackStore {
         DecimalPipe,
         DatePipe,
         PomodoroTimerComponent,
+        QuizComponent,
     ]
 })
 export class CoursePage implements OnInit, AfterViewInit, OnDestroy {

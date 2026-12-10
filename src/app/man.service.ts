@@ -142,6 +142,21 @@ export class ManService {
         ).pipe(map(response => response?.data?.video ?? null));
     }
 
+    getVideoQuiz(videoId: string): Observable<QuizQuestion[] | null> {
+        if (!this.hasIdToken()) {
+            console.error('ManService ID token is not set.');
+            return of(null);
+        }
+        return this.http.post<{ data?: { video?: { quiz?: QuizQuestion[] | null } | null } }>(
+            this.getEndpointLocation() + 'graphql',
+            {query: 'query GetVideoQuiz($id: ID!) { video(id: $id) { quiz { prompt choices answer explanation } } }', variables: {id: videoId}},
+            this.httpOptions
+        ).pipe(
+            map(response => response?.data?.video?.quiz ?? null),
+            catchError(() => of(null)),
+        );
+    }
+
     getPlayRecord(year: string | null, course: string | null, courseId: string | null, stopPolling: Observable<boolean>): Observable<{
         records: PlayHistory,
         evaluations: { [key: number]: EvaluationRecord },
@@ -637,6 +652,13 @@ export interface Lecture {
         name: string;
         category: string | null;
     };
+}
+
+export interface QuizQuestion {
+    prompt: string;
+    choices: string[];
+    answer: number;
+    explanation: string;
 }
 
 export interface LectureDocInfo {
