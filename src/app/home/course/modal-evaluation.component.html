@@ -24,15 +24,15 @@
     </p>
     <ion-item>
         <ion-label>Instructor's Delivery</ion-label>
-        <p-rating [(ngModel)]="result.delivery"/>
+        <app-star-rating slot="end" [(ngModel)]="result.delivery" label="Instructor's Delivery"/>
     </ion-item>
     <ion-item>
         <ion-label>Usefulness of Material</ion-label>
-        <p-rating [(ngModel)]="result.material"/>
+        <app-star-rating slot="end" [(ngModel)]="result.material" label="Usefulness of Material"/>
     </ion-item>
     <ion-item>
         <ion-label>Audio/Video Quality</ion-label>
-        <p-rating [(ngModel)]="result.video"/>
+        <app-star-rating slot="end" [(ngModel)]="result.video" label="Audio/Video Quality"/>
     </ion-item>
     <p style="margin-top: 2rem">
         Thank you for taking the time to complete the survey.
