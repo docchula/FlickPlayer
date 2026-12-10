@@ -1,4 +1,4 @@
-import {Component, inject, OnInit} from '@angular/core';
+import {Component, inject, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {EMPTY, Observable, of, ReplaySubject, timer} from 'rxjs';
 import {catchError, distinctUntilChanged, map, startWith, switchMap} from 'rxjs/operators';
@@ -55,6 +55,7 @@ export function filterCourseGroups<C extends { name: string }>(groups: { year: s
     selector: 'app-list',
     templateUrl: './list.page.html',
     styleUrls: ['./list.page.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader, IonToolbar, RouterLink, IonRouterLink, IonBackButton, IonTitle, NgStyle,
         IonButtons,
@@ -70,8 +71,8 @@ export class ListPage implements OnInit {
     private analytics = inject(Analytics);
     private consentService = inject(ConsentService);
 
-    year: string;
-    groupedList$: Observable<{ year: string, courses: { name: string, is_remote: boolean, id: number, link: string[] }[] }[]>;
+    year: string | null = null;
+    groupedList$!: Observable<{ year: string, courses: { name: string, is_remote: boolean, id: number, link: string[] }[] }[]>;
 
     searchQuery = '';
     searchMode: SearchMode = 'course';
@@ -183,17 +184,18 @@ export class ListPage implements OnInit {
         for (const course of courses) {
             const match = course.name.match(/\((25\d{2})\)/);
             const yearKey = match ? match[1] : 'Others';
-            if (!groups.has(yearKey)) {
-                groups.set(yearKey, []);
+            let group = groups.get(yearKey);
+            if (!group) {
+                group = [];
+                groups.set(yearKey, group);
             }
-            groups.get(yearKey).push(course);
+            group.push(course);
         }
         // Sort year keys descending (numeric years first, 'Others' last)
-        const sortedKeys = Array.from(groups.keys()).sort((a, b) => {
-            if (a === 'Others') return 1;
-            if (b === 'Others') return -1;
-            return Number(b) - Number(a);
+        return Array.from(groups, ([year, courses]) => ({ year, courses })).sort((a, b) => {
+            if (a.year === 'Others') return 1;
+            if (b.year === 'Others') return -1;
+            return Number(b.year) - Number(a.year);
         });
-        return sortedKeys.map(year => ({year, courses: groups.get(year)}));
     }
 }

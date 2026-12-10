@@ -1,4 +1,4 @@
-import {Component, inject, Injector} from '@angular/core';
+import {Component, inject, Injector, ChangeDetectionStrategy} from '@angular/core';
 import {Event, NavigationCancel, NavigationEnd, NavigationError, Router} from '@angular/router';
 import {filter, first} from 'rxjs/operators';
 
@@ -12,6 +12,7 @@ import {ConsentBannerComponent} from './shared/consent-banner.component';
     selector: 'app-root',
     templateUrl: 'app.component.html',
     styleUrls: ['app.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [IonApp, IonRouterOutlet, ConsentBannerComponent],
 })
 export class AppComponent {

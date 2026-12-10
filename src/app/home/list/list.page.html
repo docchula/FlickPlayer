@@ -5,7 +5,7 @@
       <app-theme-menu></app-theme-menu>
     </ion-buttons>
     <ion-title>
-      <span [ngStyle]="{'background-color': colorByFolderName(year), 'color': contrastByFolderName(year)}">{{ year || 'Loading'}}</span>
+      <span [ngStyle]="{'background-color': colorByFolderName(year ?? ''), 'color': contrastByFolderName(year ?? '')}">{{ year || 'Loading'}}</span>
     </ion-title>
   </ion-toolbar>
   <ion-toolbar>
