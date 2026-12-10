@@ -26,6 +26,54 @@ ion-label {
   margin-top: 0.5rem;
 }
 
+/* ── Search mode switch ── */
+.search-bar-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: 0.5rem;
+
+  ion-searchbar {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding-block: 0;
+  }
+
+  // Not enough room beside the search box on small screens, so the switch goes below it
+  @media (max-width: 575px) {
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 0;
+    padding: 0 0.75rem 0.5rem 0;
+
+    ion-searchbar {
+      flex-basis: 100%;
+    }
+  }
+}
+
+.search-mode {
+  flex: 0 0 auto;
+  width: auto;
+  // Ionic sizes segment buttons as equal grid columns up to 360px each; size them to their labels instead
+  grid-auto-columns: max-content;
+
+  ion-segment-button {
+    min-width: 0;
+    --padding-start: 0.75rem;
+    --padding-end: 0.75rem;
+    text-transform: none;
+  }
+
+  @media (max-width: 575px) {
+    flex: 1 1 100%;
+    margin-left: 0.75rem;
+    grid-auto-columns: 1fr;
+  }
+}
+
 /* ── Global Search Results ── */
 .search-results-container {
   padding-top: 0.5rem;

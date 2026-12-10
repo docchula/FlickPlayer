@@ -9,33 +9,54 @@
     </ion-title>
   </ion-toolbar>
   <ion-toolbar>
-    <ion-searchbar
-      placeholder="Search videos in {{ year }} by title or lecturer..."
-      debounce="0"
-      (ionInput)="onSearchChange($event)"
-      class="global-search"
-    ></ion-searchbar>
+    <div class="search-bar-row">
+      <ion-searchbar
+        [placeholder]="searchMode === 'course'
+          ? 'Search courses in ' + (year ?? '') + ' by name...'
+          : 'Search videos in ' + (year ?? '') + ' by title or lecturer...'"
+        debounce="0"
+        (ionInput)="onSearchChange($event)"
+        (ionFocus)="searchFocused = true"
+        (ionBlur)="searchFocused = false"
+        class="global-search"
+      ></ion-searchbar>
+      @if (searchFocused || searchQuery.trim()) {
+        <!-- preventDefault keeps the focus in the search box, so the switch doesn't vanish before the tap lands -->
+        <ion-segment [value]="searchMode" (ionChange)="onSearchModeChange($any($event.detail.value))"
+                     (mousedown)="$event.preventDefault()"
+                     class="search-mode" aria-label="Search mode">
+          <ion-segment-button value="course" layout="icon-start" title="Search courses by name">
+            <ion-icon name="book-outline"></ion-icon>
+            <ion-label>Course</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="title" layout="icon-start" title="Search videos by title or lecturer">
+            <ion-icon name="film-outline"></ion-icon>
+            <ion-label>Title</ion-label>
+          </ion-segment-button>
+        </ion-segment>
+      }
+    </div>
   </ion-toolbar>
 </ion-header>
 
 <ion-content>
-    @if (searchQuery.trim()) {
+    @if (searchMode === 'title' && searchQuery.trim()) {
         <!-- Global Search Results -->
         <div class="search-results-container">
-            @if (isSearching) {
-                <div class="search-status">
-                    <ion-spinner name="crescent"></ion-spinner>
-                    <span>Searching...</span>
-                </div>
-            } @else if (searchResults$ | async; as results) {
-                @if (results.length === 0) {
+            @if (searchState$ | async; as state) {
+                @if (state.loading) {
+                    <div class="search-status">
+                        <ion-spinner name="crescent"></ion-spinner>
+                        <span>Searching...</span>
+                    </div>
+                } @else if (state.results.length === 0) {
                     <div class="search-status">
                         <p>No videos found for &ldquo;{{ searchQuery }}&rdquo;</p>
                     </div>
                 } @else {
-                    <p class="result-count">{{ results.length }} result{{ results.length !== 1 ? 's' : '' }} for &ldquo;{{ searchQuery }}&rdquo;</p>
+                    <p class="result-count">{{ state.results.length }} result{{ state.results.length !== 1 ? 's' : '' }} for &ldquo;{{ searchQuery }}&rdquo;</p>
                     <ion-list lines="full" class="search-list">
-                        @for (result of results; track result.id) {
+                        @for (result of state.results; track result.id) {
                             <ion-item button (click)="goToVideo(result)" detail="true">
                                 <ion-label class="ion-text-wrap">
                                     <h2 class="video-title">{{ result.title }}</h2>
@@ -60,7 +81,8 @@
                 }
             }
         </div>
-    } @else if (groupedList$ | async; as groups) {
+    } @else if (groupedList$ | async; as allGroups) {
+        @let groups = filterCourseGroups(allGroups, searchQuery);
         @if (groups.length) {
             @for (group of groups; track group.year) {
                 @if (groups.length > 1) {
@@ -81,6 +103,10 @@
                     }
                 </ion-list>
             }
+        } @else if (searchQuery.trim()) {
+            <div class="search-status">
+                <p>No courses found for &ldquo;{{ searchQuery }}&rdquo;</p>
+            </div>
         } @else {
             <p class="ion-padding">Empty.</p>
         }
