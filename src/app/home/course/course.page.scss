@@ -49,6 +49,15 @@ span.date-divider {
       overflow-y: auto;
       scrollbar-gutter: stable;
       padding-right: 0.5rem;
+
+      // Touch screens show the page's scrollbar as well, so this one would be a second bar (#102).
+      @media (hover: none) and (pointer: coarse) {
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+      }
     }
   }
 }
