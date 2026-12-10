@@ -1,5 +1,6 @@
 import '@videojs/html/video/skin';
 import '@videojs/html/ui/playback-rate-button';
+import '@videojs/html/ui/menu-checkbox-item';
 import {VideoSkinElement} from '@videojs/html/video';
 
 /**
@@ -99,8 +100,16 @@ ${PAUSED_IDLE} :is(.video-controls-center, .video-controls-backdrop, .video-cont
 `;
 
 const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
+// Holding the video to speed it up stays off until a student turns it on, so a long press can't speed it up by accident.
+const HOLD_SPEED_ITEM = `
+<media-menu-checkbox-item id="flick-hold-speed" class="media-menu-trigger-item flick-hold-speed">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="media-menu-trigger-item-icon" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
+<span>Hold for 2× speed</span>
+<media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
+</media-menu-checkbox-item>`;
 const HOLD_STYLES = `
-.media-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+:host([data-hold-enabled]) .media-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.flick-hold-speed[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
 :host([data-hold-speed]) .media-container::before {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
   padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .72); color: #fff; font: 600 13px/1.2 inherit;
@@ -114,6 +123,9 @@ function createTemplate(): HTMLTemplateElement {
     const controls = document.createElement('template');
     controls.innerHTML = PLAYBACK_RATE_CONTROLS;
     template.content.querySelector('.video-controls-settings-button')!.before(controls.content);
+    const holdItem = document.createElement('template');
+    holdItem.innerHTML = HOLD_SPEED_ITEM;
+    template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(holdItem.content);
     return template;
 }
 
@@ -135,6 +147,11 @@ export class FlickVideoSkinElement extends VideoSkinElement {
             playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + HOLD_STYLES);
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
+        this.shadowRoot!.getElementById('flick-hold-speed')!.addEventListener('checked-change', (event) => {
+            const enabled = (event as CustomEvent<{checked: boolean}>).detail.checked;
+            this.toggleAttribute('data-hold-enabled', enabled);
+            if (!enabled) this.#endHold();
+        });
 
         // While paused, video.js treats the controls as visible, so its touch tap always hides them (again). When they
         // are hidden by PAUSED_IDLE_STYLES, take that tap over and show the controls instead. Listening on the shadow
@@ -164,7 +181,7 @@ export class FlickVideoSkinElement extends VideoSkinElement {
     #store(): SkinStore | undefined { return (this.closest('video-player') as (Element & { store?: SkinStore }) | null)?.store; }
 
     #startHold(event: PointerEvent) {
-        if (this.#hold.phase !== 'idle' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (!this.hasAttribute('data-hold-enabled') || this.#hold.phase !== 'idle' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
         if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
         const store = this.#store();
         if (store?.state.paused !== false || typeof store.state.setPlaybackRate !== 'function') return;
