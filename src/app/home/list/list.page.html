@@ -43,20 +43,20 @@
     @if (searchMode === 'title' && searchQuery.trim()) {
         <!-- Global Search Results -->
         <div class="search-results-container">
-            @if (isSearching) {
-                <div class="search-status">
-                    <ion-spinner name="crescent"></ion-spinner>
-                    <span>Searching...</span>
-                </div>
-            } @else if (searchResults$ | async; as results) {
-                @if (results.length === 0) {
+            @if (searchState$ | async; as state) {
+                @if (state.loading) {
+                    <div class="search-status">
+                        <ion-spinner name="crescent"></ion-spinner>
+                        <span>Searching...</span>
+                    </div>
+                } @else if (state.results.length === 0) {
                     <div class="search-status">
                         <p>No videos found for &ldquo;{{ searchQuery }}&rdquo;</p>
                     </div>
                 } @else {
-                    <p class="result-count">{{ results.length }} result{{ results.length !== 1 ? 's' : '' }} for &ldquo;{{ searchQuery }}&rdquo;</p>
+                    <p class="result-count">{{ state.results.length }} result{{ state.results.length !== 1 ? 's' : '' }} for &ldquo;{{ searchQuery }}&rdquo;</p>
                     <ion-list lines="full" class="search-list">
-                        @for (result of results; track result.id) {
+                        @for (result of state.results; track result.id) {
                             <ion-item button (click)="goToVideo(result)" detail="true">
                                 <ion-label class="ion-text-wrap">
                                     <h2 class="video-title">{{ result.title }}</h2>

@@ -1,7 +1,7 @@
 import {Component, inject, OnInit} from '@angular/core';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {EMPTY, Observable, of, ReplaySubject} from 'rxjs';
-import {debounceTime, distinctUntilChanged, map, switchMap, tap} from 'rxjs/operators';
+import {EMPTY, Observable, of, ReplaySubject, timer} from 'rxjs';
+import {catchError, distinctUntilChanged, map, startWith, switchMap} from 'rxjs/operators';
 import {ManService, SearchVideoResult} from '../../man.service';
 import {colorByFolderName, contrastByFolderName} from '../../../helpers';
 import {IonBackButton} from '@ionic/angular/ion-back-button';
@@ -30,6 +30,11 @@ import {bookOutline, filmOutline} from 'ionicons/icons';
 export interface EnrichedSearchResult extends SearchVideoResult {
     courseName?: string;
     courseYear?: string;
+}
+
+interface SearchState {
+    loading: boolean;
+    results: EnrichedSearchResult[];
 }
 
 // `title` searches videos on the server; `course` filters the year's course list in the browser.
@@ -72,8 +77,7 @@ export class ListPage implements OnInit {
     searchMode: SearchMode = 'course';
     // The mode switch is only shown while the search box is focused or holds a query
     searchFocused = false;
-    searchResults$: Observable<EnrichedSearchResult[]> = of([]);
-    isSearching = false;
+    searchState$: Observable<SearchState> = of({loading: false, results: []});
 
     /** Map of course_id (string) → { name, year } built from video list */
     private courseLookup = new Map<string, { name: string; year: string }>();
@@ -100,7 +104,7 @@ export class ListPage implements OnInit {
                         this.courseLookup.clear();
                         for (const y of Object.keys(list.years)) {
                             for (const course of list.years[y]) {
-                                this.courseLookup.set(String(course.id), { name: course.name, year: y });
+                                this.courseLookup.set(String(course.id), {name: course.name, year: y});
                             }
                         }
                     }
@@ -113,27 +117,35 @@ export class ListPage implements OnInit {
             })
         );
 
-        this.searchResults$ = this.searchInput$.pipe(
-            debounceTime(300),
+        this.searchState$ = this.searchInput$.pipe(
+            map(q => q.trim()),
             distinctUntilChanged(),
-            tap(() => this.isSearching = true),
             switchMap(query => {
-                if (!query.trim()) {
-                    this.isSearching = false;
-                    return of([]);
+                if (!query) {
+                    return of<SearchState>({loading: false, results: []});
                 }
-                if (this.consentService.current === 'granted') {
-                    logEvent(this.analytics, 'search', {search_term: query});
-                }
-                return this.manService.searchVideos(query).pipe(
-                    map(results => results.map(r => ({
-                        ...r,
-                        courseName: this.courseLookup.get(r.course_id)?.name,
-                        courseYear: this.courseLookup.get(r.course_id)?.year,
-                    })).filter(r => r.courseYear === this.year))
+                return timer(300).pipe(
+                    switchMap(() => {
+                        if (this.consentService.current === 'granted') {
+                            logEvent(this.analytics, 'search', {search_term: query});
+                        }
+                        return this.manService.searchVideos(query).pipe(
+                            map(results => ({
+                                loading: false,
+                                results: results
+                                    .map(r => ({
+                                        ...r,
+                                        courseName: this.courseLookup.get(r.course_id)?.name,
+                                        courseYear: this.courseLookup.get(r.course_id)?.year,
+                                    }))
+                                    .filter(r => r.courseYear === this.year),
+                            })),
+                            catchError(() => of<SearchState>({loading: false, results: []})),
+                        );
+                    }),
+                    startWith<SearchState>({loading: true, results: []}),
                 );
             }),
-            tap(() => this.isSearching = false),
         );
     }
 
@@ -149,7 +161,7 @@ export class ListPage implements OnInit {
 
     goToVideo(result: SearchVideoResult) {
         this.router.navigate(['home', 'course', result.course_id], {
-            queryParams: { video: result.id }
+            queryParams: {video: result.id}
         });
     }
 
@@ -182,6 +194,6 @@ export class ListPage implements OnInit {
             if (b === 'Others') return -1;
             return Number(b) - Number(a);
         });
-        return sortedKeys.map(year => ({ year, courses: groups.get(year) }));
+        return sortedKeys.map(year => ({year, courses: groups.get(year)}));
     }
 }
