@@ -25,13 +25,13 @@
         <ion-segment [value]="searchMode" (ionChange)="onSearchModeChange($any($event.detail.value))"
                      (mousedown)="$event.preventDefault()"
                      class="search-mode" aria-label="Search mode">
-          <ion-segment-button value="title" layout="icon-start" title="Search videos by title or lecturer">
-            <ion-icon name="film-outline"></ion-icon>
-            <ion-label>Title</ion-label>
-          </ion-segment-button>
           <ion-segment-button value="course" layout="icon-start" title="Search courses by name">
             <ion-icon name="book-outline"></ion-icon>
             <ion-label>Course</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="title" layout="icon-start" title="Search videos by title or lecturer">
+            <ion-icon name="film-outline"></ion-icon>
+            <ion-label>Title</ion-label>
           </ion-segment-button>
         </ion-segment>
       }

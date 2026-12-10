@@ -69,7 +69,7 @@ export class ListPage implements OnInit {
     groupedList$: Observable<{ year: string, courses: { name: string, is_remote: boolean, id: number, link: string[] }[] }[]>;
 
     searchQuery = '';
-    searchMode: SearchMode = 'title';
+    searchMode: SearchMode = 'course';
     // The mode switch is only shown while the search box is focused or holds a query
     searchFocused = false;
     searchResults$: Observable<EnrichedSearchResult[]> = of([]);
