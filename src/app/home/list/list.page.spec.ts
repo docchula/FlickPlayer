@@ -2,9 +2,9 @@ import {ComponentFixture, TestBed, fakeAsync, tick} from '@angular/core/testing'
 import {ActivatedRoute, convertToParamMap, provideRouter, Router} from '@angular/router';
 import {Analytics} from '@angular/fire/analytics';
 import {provideIonicAngular} from '@ionic/angular/provide';
-import {of, Subject} from 'rxjs';
-import {filterCourseGroups, ListPage} from './list.page';
-import {ManService} from '../../man.service';
+import {of, throwError} from 'rxjs';
+import {EnrichedSearchResult, filterCourseGroups, ListPage} from './list.page';
+import {ManService, SearchVideoResult} from '../../man.service';
 import {ConsentService} from '../../consent.service';
 import {ThemeService} from '../../theme.service';
 
@@ -148,7 +148,7 @@ describe('ListPage search pipeline', () => {
         });
     });
 
-    it('scopes search results to the current year only', fakeAsync(() => {
+    it('emits loading immediately and scopes search results to the current year only', fakeAsync(() => {
         createComponent({year: '1st year'});
         // Prime the course lookup, which is built as a side effect of groupedList$.
         component.groupedList$.subscribe();
@@ -158,30 +158,52 @@ describe('ListPage search pipeline', () => {
             {id: '2', title: 'Other year', lecturer: 'B', duration: 100, course_id: '20'},
         ]));
 
-        let results: {courseYear?: string}[] = [];
-        component.searchResults$.subscribe(r => results = r);
+        let state: {loading: boolean; results: EnrichedSearchResult[]} = {loading: false, results: []};
+        component.searchState$.subscribe(s => state = s);
 
         component.onSearchChange({target: {value: 'anatomy'}} as unknown as Event);
+        expect(state).toEqual({loading: true, results: []});
+
         tick(300);
 
-        expect(results.length).toBe(1);
-        expect(results[0].courseYear).toBe('1st year');
+        expect(state.loading).toBe(false);
+        expect(state.results.length).toBe(1);
+        expect(state.results[0].courseYear).toBe('1st year');
+        expect(state.results[0].courseName).toBe('Anatomy');
     }));
 
-    it('clears results and isSearching for an empty query', fakeAsync(() => {
+    it('clears results and loading state for an empty query', fakeAsync(() => {
         createComponent({year: '1st year'});
         component.groupedList$.subscribe();
 
-        let results: unknown[] = [];
-        component.searchResults$.subscribe(r => results = r);
-        component.isSearching = true;
+        let state: {loading: boolean; results: EnrichedSearchResult[]} = {loading: false, results: []};
+        component.searchState$.subscribe(s => state = s);
+
+        component.onSearchChange({target: {value: 'anatomy'}} as unknown as Event);
+        expect(state.loading).toBe(true);
 
         component.onSearchChange({target: {value: '   '}} as unknown as Event);
         tick(300);
 
-        expect(results).toEqual([]);
-        expect(component.isSearching).toBe(false);
+        expect(state).toEqual({loading: false, results: []});
         expect(manService.searchVideos).not.toHaveBeenCalled();
+    }));
+
+    it('resets loading and clears results when searchVideos errors', fakeAsync(() => {
+        createComponent({year: '1st year'});
+        component.groupedList$.subscribe();
+
+        manService.searchVideos.and.returnValue(throwError(() => new Error('network error')));
+
+        let state: {loading: boolean; results: EnrichedSearchResult[]} = {loading: false, results: []};
+        component.searchState$.subscribe(s => state = s);
+
+        component.onSearchChange({target: {value: 'anatomy'}} as unknown as Event);
+        expect(state.loading).toBe(true);
+
+        tick(300);
+
+        expect(state).toEqual({loading: false, results: []});
     }));
 });
 
@@ -202,6 +224,10 @@ describe('ListPage search mode (rendered)', () => {
 
     function placeholder(): string {
         return fixture.nativeElement.querySelector('ion-searchbar').placeholder;
+    }
+
+    function spinner(): HTMLElement | null {
+        return fixture.nativeElement.querySelector('ion-spinner');
     }
 
     function courseNames(): string[] {
@@ -239,24 +265,25 @@ describe('ListPage search mode (rendered)', () => {
         fixture.detectChanges();
     });
 
-    it('Course mode filters the rendered list by name without searching videos', fakeAsync(() => {
+    it('Course mode is the default and filters the rendered list by name without searching videos', fakeAsync(() => {
         expect(courseNames()).toEqual(['Anatomy (2568)', 'Médecine légale (2568)']);
-        expect(placeholder()).toBe('Search videos in 1st year by title or lecturer...');
+        expect(placeholder()).toBe('Search courses in 1st year by name...');
 
-        setMode('course');
         type('medecine');
         tick(300);
 
         expect(courseNames()).toEqual(['Médecine légale (2568)']);
         expect(manService.searchVideos).not.toHaveBeenCalled();
-        expect(placeholder()).toBe('Search courses in 1st year by name...');
 
         type('zzz');
         expect(fixture.nativeElement.textContent).toContain('No courses found for “zzz”');
     }));
 
     it('applies text typed in Title mode to the course list, and back, without searching in between', fakeAsync(() => {
+        setMode('title');
         type('anat');
+        expect(spinner()).not.toBeNull();
+
         setMode('course');
         tick(300);
 
@@ -264,8 +291,12 @@ describe('ListPage search mode (rendered)', () => {
         expect(manService.searchVideos).not.toHaveBeenCalled();
 
         setMode('title');
+        expect(spinner()).not.toBeNull();
+
         tick(300);
+        fixture.detectChanges();
 
         expect(manService.searchVideos).toHaveBeenCalledOnceWith('anat');
+        expect(spinner()).toBeNull();
     }));
 });
