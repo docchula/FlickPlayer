@@ -98,10 +98,25 @@ ${PAUSED_IDLE} :is(.video-controls-center, .video-controls-backdrop, .video-cont
 }
 `;
 
+const ZOOM_SLIDE_CONTROLS = `
+<button type="button" id="flick-zoom-slide-trigger" class="media-button video-controls-zoom-slide-button" aria-pressed="false" aria-label="Zoom to slide">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="media-button-icon-base" aria-hidden="true">
+<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+</svg>
+</button>
+<media-tooltip trigger="flick-zoom-slide-trigger" side="top" class="media-popup media-popup-safe-area media-popup-transition media-popup-surface media-tooltip">
+<span>Zoom to slide</span>
+</media-tooltip>`;
+
+const ZOOM_SLIDE_STYLES = `
+.media-container > slot::slotted([data-zoom-slide]) { transform: scale(1.5); transform-origin: 100% 50%; }
+.video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
+`;
+
 function createTemplate(): HTMLTemplateElement {
     const template = VideoSkinElement.template!.cloneNode(true) as HTMLTemplateElement;
     const controls = document.createElement('template');
-    controls.innerHTML = PLAYBACK_RATE_CONTROLS;
+    controls.innerHTML = PLAYBACK_RATE_CONTROLS + ZOOM_SLIDE_CONTROLS;
     template.content.querySelector('.video-controls-settings-button')!.before(controls.content);
     return template;
 }
@@ -119,9 +134,14 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         super();
         if (!playbackRateSheet) {
             playbackRateSheet = new CSSStyleSheet();
-            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES);
+            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + ZOOM_SLIDE_STYLES);
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
+        this.shadowRoot!.getElementById('flick-zoom-slide-trigger')!.addEventListener('click', () => {
+            this.#mediaElement()?.toggleAttribute('data-zoom-slide');
+            this.#syncZoomButton();
+        });
+        this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#syncZoomButton());
 
         // While paused, video.js treats the controls as visible, so its touch tap always hides them (again). When they
         // are hidden by PAUSED_IDLE_STYLES, take that tap over and show the controls instead. Listening on the shadow
@@ -144,6 +164,20 @@ export class FlickVideoSkinElement extends VideoSkinElement {
                 }
             }, {capture: true});
         }
+    }
+
+    #mediaElement(): Element | null {
+        return (this.shadowRoot!.querySelector('slot:not([name])') as HTMLSlotElement | null)?.assignedElements()[0] ?? null;
+    }
+
+    #syncZoomButton() {
+        const zoomed = !!this.#mediaElement()?.hasAttribute('data-zoom-slide');
+        const label = zoomed ? 'Show whole video' : 'Zoom to slide';
+        const button = this.shadowRoot!.getElementById('flick-zoom-slide-trigger');
+        button?.setAttribute('aria-pressed', String(zoomed));
+        button?.setAttribute('aria-label', label);
+        const tip = this.shadowRoot!.querySelector('media-tooltip[trigger="flick-zoom-slide-trigger"] span');
+        if (tip) tip.textContent = label;
     }
 
     #isPausedIdle(): boolean {
