@@ -112,7 +112,10 @@ export function renderTimestamps(root: HTMLElement, onSeek: (seconds: number) =>
         button.type = 'button';
         button.className = TIMESTAMP_CLASS;
         button.dataset['timestamp'] = `[${raw}]`;
-        button.textContent = `Play from ${label}`;
+        const icon = document.createElement('ion-icon');
+        icon.setAttribute('name', 'play-outline');
+        icon.setAttribute('aria-hidden', 'true');
+        button.append(icon, label);
         button.setAttribute('aria-label', `Play from ${label}`);
         button.addEventListener('click', () => onSeek(seconds));
         el.replaceWith(button);

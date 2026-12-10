@@ -108,10 +108,10 @@ describe('HomePage', () => {
         component.onSearchChange({target: {value: 'anatomy'}} as unknown as Event);
         tick(300);
 
-        expect(results.mode).toBe('title');
-        expect(results.items.length).toBe(1);
-        expect(results.items[0].courseName).toBe('Anatomy');
-        expect(results.items[0].courseYear).toBe('1st year');
+        expect(results!.mode).toBe('title');
+        expect(results!.items.length).toBe(1);
+        expect(results!.items[0].courseName).toBe('Anatomy');
+        expect(results!.items[0].courseYear).toBe('1st year');
         expect(manService.searchDocuments).not.toHaveBeenCalled();
     }));
 
@@ -131,9 +131,10 @@ describe('HomePage', () => {
         tick(600);
 
         expect(manService.searchDocuments).toHaveBeenCalledWith('mitral');
-        expect(results.mode).toBe('content');
-        expect(results.items[0].courseName).toBe('Anatomy');
-        expect(results.mode === 'content' && results.items[0].snippetHtml)
+        const contentResults = results!;
+        expect(contentResults.mode).toBe('content');
+        expect(contentResults.items[0].courseName).toBe('Anatomy');
+        expect(contentResults.mode === 'content' && contentResults.items[0].snippetHtml)
             .toBe('the <mark>mitral</mark> &lt;b&gt;valve&lt;/b&gt;');
     }));
 
@@ -147,7 +148,7 @@ describe('HomePage', () => {
         component.onSearchChange({target: {value: 'mitral'}} as unknown as Event);
         tick(600);
 
-        expect(results.error).toBeTrue();
+        expect(results!.error).toBeTrue();
         expect(component.isSearching).toBe(false);
     }));
 

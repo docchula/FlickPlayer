@@ -21,6 +21,10 @@ span.date-divider {
   color: var(--flick-companion-text);
 }
 
+.date.selected-date {
+    color: var(--ion-color-secondary-contrast);
+}
+
 .time-info {
   color: var(--flick-warning-text);
 }

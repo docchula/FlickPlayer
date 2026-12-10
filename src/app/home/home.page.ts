@@ -1,4 +1,4 @@
-import {Component, inject, OnInit} from '@angular/core';
+import {Component, inject, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {Observable, of, Subject, timer} from 'rxjs';
 import {CourseListResponse, DocumentSearchHit, Lecture, ManService, PlayStats, SearchVideoResult} from '../man.service';
 import {Router, RouterLink} from '@angular/router';
@@ -37,7 +37,7 @@ import {ThemeMenuComponent} from '../shared/theme-menu.component';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../consent.service';
 import {ModalPlayStatsComponent} from './modal-play-stats.component';
-import {buildRecentGrid, formatDay, RecentRow, serverNow} from './play-stats';
+import {buildRecentGrid, formatDay, HourCell, RecentRow, serverNow} from './play-stats';
 
 // `title` searches videos by title, lecturer or date; `content` searches the AI-generated transcript documents.
 export type SearchMode = 'title' | 'content';
@@ -61,6 +61,7 @@ export type SearchResults =
     selector: 'app-home',
     templateUrl: 'home.page.html',
     styleUrls: ['home.page.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon,
         IonContent, IonGrid, IonRow, IonCol, IonCard, RouterLink, IonRouterLink, IonRouterLinkWithHref, NgStyle,
@@ -78,7 +79,7 @@ export class HomePage implements OnInit {
     private modalCtrl = inject(ModalController);
     private alertController = inject(AlertController);
 
-    response$: Observable<CourseListResponse>;
+    response$!: Observable<CourseListResponse | null>;
     playStats: PlayStats | null = null;
     recentRows: RecentRow[] = [];
     /** Totals of the 7-day grid, in seconds */
@@ -110,7 +111,7 @@ export class HomePage implements OnInit {
         this.manService.getPlayStats().pipe(catchError(() => of(null))).subscribe(stats => {
             this.playStats = stats;
             this.recentRows = stats ? buildRecentGrid(stats, undefined, serverNow(stats)) : [];
-            const cells = this.recentRows.flatMap(row => row.cells).filter(c => c);
+            const cells = this.recentRows.flatMap(row => row.cells).filter((c): c is HourCell => c !== null);
             this.recentTotals = {
                 video: cells.reduce((sum, c) => sum + c.video_seconds, 0),
                 actual: cells.reduce((sum, c) => sum + c.actual_seconds, 0),
@@ -234,6 +235,9 @@ export class HomePage implements OnInit {
     protected readonly Object = Object;
 
     goToLastVideo(lastVideo: Lecture) {
+        if (!lastVideo.course) {
+            return Promise.resolve(false);
+        }
         return this.router.navigate(['home', 'course', lastVideo.course.id]);
     }
 

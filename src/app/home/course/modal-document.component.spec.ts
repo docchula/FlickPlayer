@@ -1,4 +1,4 @@
-import {ApplicationRef, Component} from '@angular/core';
+import {ApplicationRef, Component, ChangeDetectionStrategy} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {IonApp} from '@ionic/angular/ion-app';
 import {ModalController} from '@ionic/angular/modal-controller';
@@ -6,8 +6,22 @@ import {provideIonicAngular} from '@ionic/angular/provide';
 import {of} from 'rxjs';
 import {delay} from 'rxjs/operators';
 import {ModalDocumentComponent} from './modal-document.component';
-import {formatTimestampLabel, markedWithMath, parseTimestampSeconds} from './markdown-math';
+import {renderMermaidForPrint} from './mermaid-diagrms';
 import {ManService} from '../../man.service';
+
+async function waitFor<T>(check: () => T | null | undefined, timeoutMs = 5000): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const value = check();
+        if (value) {
+            return value;
+        }
+        await new Promise(r => setTimeout(r, 25));
+    }
+    throw new Error('Timed out waiting for Mermaid diagram to render');
+}
+
+import {formatTimestampLabel, markedWithMath, parseTimestampSeconds} from './markdown-math';
 
 describe('timestamp helpers and Markdown parsing', () => {
     it('parses valid HH:MM:SS timestamps and rejects invalid ones', () => {
@@ -115,7 +129,8 @@ describe('ModalDocumentComponent', () => {
         const buttons = Array.from(
             fixture.nativeElement.querySelectorAll('button.doc-timestamp') as NodeListOf<HTMLButtonElement>
         );
-        expect(buttons.map(b => b.textContent)).toEqual(['Play from 0:00', 'Play from 12:34', 'Play from 1:02:34']);
+        expect(buttons.map(b => b.textContent)).toEqual(['0:00', '12:34', '1:02:34']);
+        expect(buttons.every(b => !!b.querySelector('ion-icon[name="play-outline"]'))).toBeTrue();
         expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
             'Play from 0:00',
             'Play from 12:34',
@@ -164,7 +179,7 @@ describe('ModalDocumentComponent', () => {
         expect(fixture.nativeElement.querySelector('ion-icon[name="expand-outline"]')).toBeNull();
     });
 
-    it('replaces timestamp buttons with plain text when printing', async () => {
+    it('removes timestamp buttons from the printout', async () => {
         fixture.autoDetectChanges();
         TestBed.inject(ApplicationRef).tick();
         await fixture.whenStable();
@@ -176,18 +191,97 @@ describe('ModalDocumentComponent', () => {
 
         const printed = new DOMParser().parseFromString(srcdoc, 'text/html');
         expect(printed.querySelectorAll('button').length).toBe(0);
-        expect(printed.querySelector('.markdown-body')?.textContent).toContain('[00:12:34]');
-        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('Play from 12:34');
+        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('[00:12:34]');
+        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('12:34');
         // Live modal DOM keeps its interactive buttons intact
         expect(fixture.nativeElement.querySelectorAll('button.doc-timestamp').length).toBe(3);
     });
 });
 
-@Component({selector: 'app-host', template: '<ion-app></ion-app>', imports: [IonApp]})
+describe('ModalDocumentComponent mermaid rendering', () => {
+    function createFixture(markdown: string): ComponentFixture<ModalDocumentComponent> {
+        TestBed.configureTestingModule({
+            imports: [ModalDocumentComponent],
+            providers: [
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: markdown})}},
+                {provide: ModalController, useValue: {dismiss: jasmine.createSpy('dismiss')}},
+            ],
+        });
+        const fixture = TestBed.createComponent(ModalDocumentComponent);
+        fixture.componentInstance.video = {id: 1, title: 'Antibiotics', lecturer: 'A'};
+        fixture.autoDetectChanges();
+        TestBed.inject(ApplicationRef).tick();
+        return fixture;
+    }
+
+    it('renders mermaid code blocks as SVG diagrams and stores source for printing', async () => {
+        const source = 'flowchart TD\n    A[Penicillin] --> B[Cell wall]';
+        const fixture = createFixture(`# Antibiotics\n\n\`\`\`mermaid\n${source}\n\`\`\``);
+        await fixture.whenStable();
+
+        const svg = await waitFor(() => fixture.nativeElement.querySelector('.mermaid-diagram svg') as SVGSVGElement | null);
+        const container = fixture.nativeElement.querySelector('.mermaid-diagram') as HTMLElement;
+
+        expect(container.dataset['mermaid']?.trim()).toBe(source);
+        expect(svg.textContent).toContain('Penicillin');
+        expect(svg.textContent).toContain('Cell wall');
+        expect(fixture.nativeElement.querySelector('pre > code.language-mermaid')).toBeNull();
+    });
+
+    it('keeps the original code block when mermaid syntax is invalid', async () => {
+        const invalidSource = 'not valid mermaid syntax %%%';
+        const validSource = 'flowchart LR\n    A[Start] --> B[End]';
+        // Place the invalid block before the valid one: once the valid SVG appears,
+        // the sequential renderMermaidBlocks loop has already processed and reverted the invalid block.
+        const fixture = createFixture(
+            `# Diagrams\n\n\`\`\`mermaid\n${invalidSource}\n\`\`\`\n\n\`\`\`mermaid\n${validSource}\n\`\`\``,
+        );
+        await fixture.whenStable();
+
+        await waitFor(() => fixture.nativeElement.querySelector('.mermaid-diagram svg'));
+
+        const diagrams = fixture.nativeElement.querySelectorAll('.mermaid-diagram');
+        const fallbackCode = fixture.nativeElement.querySelector('pre > code.language-mermaid') as HTMLElement | null;
+
+        expect(diagrams.length).toBe(1);
+        expect(fallbackCode?.textContent?.trim()).toBe(invalidSource);
+    });
+
+    it('re-renders mermaid diagrams to static SVG for printing and falls back on invalid data', async () => {
+        const source = 'flowchart TD\n    A[Penicillin] --> B[Cell wall]';
+        const fixture = createFixture(`# Antibiotics\n\n\`\`\`mermaid\n${source}\n\`\`\``);
+        await fixture.whenStable();
+        await waitFor(() => fixture.nativeElement.querySelector('.mermaid-diagram svg'));
+
+        const markdownEl = fixture.nativeElement.querySelector('.markdown-body') as HTMLElement;
+        const printBody = markdownEl.cloneNode(true) as HTMLElement;
+
+        // Add an invalid diagram placeholder to also verify print fallback behavior
+        const broken = document.createElement('div');
+        broken.className = 'mermaid-diagram';
+        broken.dataset['mermaid'] = 'not valid mermaid syntax %%%';
+        printBody.appendChild(broken);
+
+        await renderMermaidForPrint(printBody);
+
+        const printedSvg = printBody.querySelector('.mermaid-diagram svg');
+        const fallbackPre = printBody.querySelector('pre > code');
+
+        expect(printedSvg).not.toBeNull();
+        expect(printedSvg?.textContent).toContain('Penicillin');
+        expect(printedSvg?.textContent).toContain('Cell wall');
+        expect(fallbackPre?.textContent).toBe('not valid mermaid syntax %%%');
+    });
+});
+
+@Component({selector: 'app-host', template: '<ion-app></ion-app>', changeDetection: ChangeDetectionStrategy.Eager,
+ imports: [IonApp]})
 class HostComponent {}
 
 const filler = Array.from({length: 40}, (_, i) => `Paragraph ${i} of filler text that takes some vertical room.`).join('\n\n');
 const longDocument = `# Antibiotics\n\n${filler}\n\n## Penicillin\n\n${filler}\n\n## Mitral valve\n\n${filler}`;
+const mermaidDiagram = '```mermaid\nflowchart TD\n    A[Step 1] --> B[Step 2]\n    B --> C[Step 3]\n    C --> D[Step 4]\n```';
+const longDocumentWithMermaid = `# Antibiotics\n\n${filler}\n\n## Penicillin\n\n${mermaidDiagram}\n\n${filler}\n\n## Mitral valve\n\n${filler}`;
 
 // Presents the real modal, so scrolling depends on layout like in the app.
 describe('ModalDocumentComponent presented', () => {
@@ -210,14 +304,46 @@ describe('ModalDocumentComponent presented', () => {
             await modal.present();
             await new Promise(r => setTimeout(r, 1500));
             const content = modal.querySelector('ion-content');
-            const scrollEl = await content.getScrollElement();
+            const scrollEl = await content!.getScrollElement();
             const heading = Array.from(modal.querySelectorAll('h2')).find(h => h.textContent === 'Mitral valve');
-            const headingTop = heading.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+            const headingTop = heading!.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
             expect(scrollEl.scrollTop).toBeGreaterThan(1000);
             expect(Math.abs(headingTop)).toBeLessThan(5);
             await modal.dismiss();
         });
     }
+
+    it('renders mermaid diagrams and scrolls to the target heading below them', async () => {
+        TestBed.configureTestingModule({
+            imports: [HostComponent],
+            providers: [
+                provideIonicAngular(),
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: longDocumentWithMermaid})}},
+            ],
+        });
+        const host = TestBed.createComponent(HostComponent);
+        host.autoDetectChanges();
+        const modal = await TestBed.inject(ModalController).create({
+            component: ModalDocumentComponent,
+            componentProps: {video: {id: 1, title: 'Antibiotics', lecturer: 'A'}, headingPath: 'Antibiotics > Mitral valve'},
+        });
+        try {
+            await modal.present();
+            const svg = await waitFor(() => modal.querySelector('.mermaid-diagram svg') as SVGSVGElement | null);
+            await new Promise(r => setTimeout(r, 300));
+
+            const content = modal.querySelector('ion-content');
+            const scrollEl = await content!.getScrollElement();
+            const heading = Array.from(modal.querySelectorAll('h2')).find(h => h.textContent === 'Mitral valve');
+            const headingTop = heading!.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+
+            expect(svg.getBoundingClientRect().height).toBeGreaterThan(0);
+            expect(scrollEl.scrollTop).toBeGreaterThan(1000);
+            expect(Math.abs(headingTop)).toBeLessThan(5);
+        } finally {
+            await modal.dismiss();
+        }
+    });
 
     it('dismisses with seek payload when a rendered timestamp button is clicked', async () => {
         const docWithTimestamp = '# Antibiotics\n\n[00:12:34] Penicillin inhibits cell wall synthesis.';
@@ -238,7 +364,7 @@ describe('ModalDocumentComponent presented', () => {
         await new Promise(r => setTimeout(r, 300));
 
         const button = modal.querySelector<HTMLButtonElement>('button.doc-timestamp');
-        expect(button?.textContent).toBe('Play from 12:34');
+        expect(button?.textContent).toBe('12:34');
 
         const dismissed = modal.onDidDismiss();
         button!.click();

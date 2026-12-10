@@ -60,7 +60,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: 150, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: 150, played_at: null});
         expect(result[0].is_evaluated).toBe(true);
     });
 
@@ -75,7 +75,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: null, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: null, played_at: null});
     });
 
     it('is null when there is no play history at all', () => {
@@ -207,7 +207,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             videoSkinElement: {nativeElement: document.createElement('div')},
             videoPlayerElement: {nativeElement: document.createElement('div')},
             seekThumbnails: null,
-            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: null, video_id: 1}},
+            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: '', video_id: 1}},
             expectVideoTimeJump: true,
             isEvaluated: false,
             createMedia: proto.createMedia,

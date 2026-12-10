@@ -101,6 +101,12 @@ app-modal-document.docked {
         cursor: pointer;
         vertical-align: baseline;
 
+        ion-icon {
+            width: 1em;
+            height: 1em;
+            margin-right: 0.25em;
+        }
+
         &:hover,
         &:focus-visible {
             background: var(--ion-color-primary);
@@ -194,5 +200,26 @@ app-modal-document.docked {
     // Not enough room beside the text on narrow screens
     @media (max-width: 767px) {
         display: none;
+    }
+}
+
+.markdown-body .mermaid-diagram {
+    --pele-font: 'Google Sans', 'Noto Sans Thai', sans-serif;
+    --pele-bg: var(--ion-background-color);
+    --pele-fg: var(--ion-text-color);
+    --pele-muted: var(--ion-color-step-600);
+    --pele-line: var(--ion-color-step-800);
+    --pele-surface: var(--ion-color-step-100);
+    --pele-surface-alt: var(--ion-color-step-150);
+    --pele-border: var(--ion-color-step-400);
+    --pele-accent: var(--ion-color-primary);
+    margin: 1em auto;
+    text-align: center;
+
+    svg {
+        display: block;
+        margin-inline: auto;
+        max-width: 100%;
+        height: auto;
     }
 }
