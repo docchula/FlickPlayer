@@ -1,5 +1,5 @@
 import {fakeAsync, TestBed, tick} from '@angular/core/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withXhr} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {of, Subject} from 'rxjs';
 import {ManService} from './man.service';
@@ -22,7 +22,7 @@ describe('ManService', () => {
         TestBed.configureTestingModule({
             providers: [
                 provideZonelessChangeDetection,
-                provideHttpClient(),
+                provideHttpClient(withXhr()),
                 provideHttpClientTesting(),
                 // AuthService can't be constructed without real Firebase (see plan);
                 // PlayTrackerService opens a real Mercure connection in its constructor.
@@ -191,7 +191,7 @@ describe('ManService', () => {
 
         it('finds the course id from the video list when only year and name are given', done => {
             service.getVideosInCourse('1st year', 'Anatomy', null).subscribe(result => {
-                expect(result.name).toBe('Anatomy');
+                expect(result!.name).toBe('Anatomy');
                 done();
             });
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({
@@ -216,8 +216,8 @@ describe('ManService', () => {
 
         it('appends the stream key to the thumbnail track and leaves a missing track null', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
-                expect(result.lectures['1'].thumbnail_track).toBe('https://flick-streamer.docchula.com/videos/e-learning/m.vtt?key=a%2Bb');
-                expect(result.lectures['2'].thumbnail_track).toBeNull();
+                expect(result!.lectures['1'].thumbnail_track).toBe('https://flick-streamer.docchula.com/videos/e-learning/m.vtt?key=a%2Bb');
+                expect(result!.lectures['2'].thumbnail_track).toBeNull();
                 done();
             });
 
@@ -236,10 +236,43 @@ describe('ManService', () => {
             });
         });
 
+        it('gives external players neither a DASH nor a YouTube source', done => {
+            service.getVideosInCourse(null, null, '42').subscribe(result => {
+                expect(result!.lectures['1'].sourceExternal).toBe('https://flick-streamer.docchula.com/hls/a.mp4/index.m3u8?key=k');
+                expect(result!.lectures['1'].sourceExternalType).toBe('application/x-mpegURL');
+                expect(result!.lectures['2'].sourceExternal).toBeUndefined();
+                expect(result!.lectures['2'].sourceExternalType).toBeUndefined();
+                done();
+            });
+
+            const source = (src: string, type: string) => ({path: null, server: null, src, type});
+            httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({
+                data: {
+                    streamKey: 'k',
+                    course: {
+                        id: '42', category: '1st year', name: 'Anatomy',
+                        videos: [
+                            {
+                                id: '1', title: 'A', lecturer: null, record_date: null, duration: 60, attachments: [],
+                                sources: [
+                                    source('https://flick-streamer.docchula.com/dash/a.mp4/manifest.mpd', 'application/dash+xml'),
+                                    source('https://flick-streamer.docchula.com/hls/a.mp4/index.m3u8', 'application/x-mpegURL'),
+                                ],
+                            },
+                            {
+                                id: '2', title: 'B', lecturer: null, record_date: null, duration: 60, attachments: [],
+                                sources: [source('https://www.youtube.com/watch?v=abc', 'video/youtube')],
+                            },
+                        ],
+                    },
+                },
+            });
+        });
+
         it('builds source/attachment src, appends ?key= only for docchula sources, and normalizes attachment names', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
-                const lecture = result.lectures['1'];
-                expect(result.key).toBe('secret');
+                const lecture = result!.lectures['1'];
+                expect(result!.key).toBe('secret');
                 expect(lecture.id).toBe(1);
                 expect(lecture.date).toBe('2026-01-02');
                 expect(lecture.has_document).toBeTrue();
@@ -252,6 +285,8 @@ describe('ManService', () => {
                 expect(lecture.attachments[0].src).toBe('https://flick-man-app.docchula.com/videos/DL notes.pdf?key=secret');
                 expect(lecture.attachments[0].name).toBe('notes.pdf');
                 expect(lecture.durationInMin).toBe(2);
+                expect(lecture.sourceExternal).toBe('https://flick-man-app.docchula.com/videos/video.mp4?key=secret');
+                expect(lecture.sourceExternalType).toBe('video/mp4');
                 done();
             });
 
@@ -387,7 +422,7 @@ describe('ManService', () => {
         it('lets a play-tracker update win when the record is missing', fakeAsync(() => {
             playTrackerUpdate = {video_id: 99, end_time: 50, played_at: '2024-01-02'};
 
-            let result: {records: Record<number, unknown>};
+            let result!: {records: Record<number, unknown>};
             // stopPolling must never emit during the test: takeUntil subscribes to its
             // notifier immediately, so of(false) would complete the whole chain before
             // the timer even fires.
@@ -406,7 +441,7 @@ describe('ManService', () => {
         it('keeps the existing record when it is newer than the update', fakeAsync(() => {
             playTrackerUpdate = {video_id: 99, end_time: 10, played_at: '2024-01-01'};
 
-            let result: {records: Record<number, unknown>};
+            let result!: {records: Record<number, unknown>};
             const sub = service.getPlayRecord(null, null, '42', new Subject()).subscribe(r => result = r);
             tick(1);
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush(progress([
@@ -418,7 +453,7 @@ describe('ManService', () => {
         }));
 
         it('maps the evaluations by video id', fakeAsync(() => {
-            let result: { evaluations: Record<number, unknown> };
+            let result!: { evaluations: Record<number, unknown> };
             const sub = service.getPlayRecord(null, null, '42', new Subject()).subscribe(r => result = r);
             tick(1);
             httpMock.expectOne(APP_ENDPOINT + 'graphql').flush(progress([

@@ -59,7 +59,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: 150, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: 150, played_at: null});
         expect(result[0].is_evaluated).toBe(true);
     });
 
@@ -74,7 +74,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: null, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: null, played_at: null});
     });
 
     it('is null when there is no play history at all', () => {
@@ -206,7 +206,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             videoSkinElement: {nativeElement: document.createElement('div')},
             videoPlayerElement: {nativeElement: document.createElement('div')},
             seekThumbnails: null,
-            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: null, video_id: 1}},
+            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: '', video_id: 1}},
             expectVideoTimeJump: true,
             isEvaluated: false,
             createMedia: proto.createMedia,
@@ -310,6 +310,26 @@ describe('CoursePage.detachMedia and attachMedia', () => {
         expect(ctx.expectVideoTimeJump).toBeFalse();
     });
 
+    it('seeks to pendingSeekTime once on loadedmetadata instead of history.end_time', async () => {
+        const ctx = Object.assign(createMediaContext(), {pendingSeekTime: 754 as number | null});
+        await ctx.attachMedia([{type: 'video/mp4', src: 'https://example.com/a.mp4', server: null}]);
+
+        let seekedTime = 0;
+        Object.defineProperty(ctx.media!, 'currentTime', {
+            get: () => seekedTime,
+            set: (v: number) => {
+                seekedTime = v;
+            },
+            configurable: true,
+        });
+
+        ctx.media!.dispatchEvent(new Event('loadedmetadata'));
+
+        expect(seekedTime).toBe(754);
+        expect(ctx.pendingSeekTime).toBeNull();
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+    });
+
     it('adds a seek thumbnails track to the player store for an nginx-vod source, and removes it on detach', async () => {
         const ctx = createMediaContext();
         const remove = jasmine.createSpy('remove');
@@ -393,5 +413,90 @@ describe('CoursePage.preventMouseEvent', () => {
         CoursePage.prototype.preventMouseEvent.call(ctx, event);
 
         expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+});
+
+describe('CoursePage.openDocumentModal', () => {
+    beforeEach(() => {
+        localStorage.setItem('aiDocDisclaimerAcceptedAt', String(Date.now()));
+    });
+
+    afterEach(() => {
+        localStorage.removeItem('aiDocDisclaimerAcceptedAt');
+    });
+
+    it('seeks and plays media when the document modal dismisses with role seek', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 0, readyState: 1, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'seek', data: {seconds: 754}}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+        expect(media.currentTime).toBe(754);
+        expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it('seeks to 0 seconds and records pendingSeekTime when metadata is not yet loaded', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 50, readyState: 0, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'seek', data: {seconds: 0}}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+        expect(ctx.pendingSeekTime).toBe(0);
+        expect(media.currentTime).toBe(0);
+        expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not seek media when the document modal is cancelled', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 12, readyState: 1, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'cancel', data: null}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(media.currentTime).toBe(12);
+        expect(play).not.toHaveBeenCalled();
     });
 });

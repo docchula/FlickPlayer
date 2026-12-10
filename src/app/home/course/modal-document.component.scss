@@ -72,6 +72,36 @@ ion-modal.modal-document {
         padding-left: 1rem;
         border-left: 4px solid var(--ion-color-step-300, #ccc);
     }
+
+    button.doc-timestamp {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.1rem 0.5rem;
+        margin-right: 0.35rem;
+        border: 1px solid var(--ion-color-primary);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ion-color-primary);
+        font: inherit;
+        font-size: 0.8em;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.4;
+        cursor: pointer;
+        vertical-align: baseline;
+
+        ion-icon {
+            width: 1em;
+            height: 1em;
+            margin-right: 0.25em;
+        }
+
+        &:hover,
+        &:focus-visible {
+            background: var(--ion-color-primary);
+            color: var(--ion-color-primary-contrast, #fff);
+        }
+    }
 }
 
 .ai-disclaimer {
@@ -159,5 +189,26 @@ ion-modal.modal-document {
     // Not enough room beside the text on narrow screens
     @media (max-width: 767px) {
         display: none;
+    }
+}
+
+.markdown-body .mermaid-diagram {
+    --pele-font: 'Google Sans', 'Noto Sans Thai', sans-serif;
+    --pele-bg: var(--ion-background-color);
+    --pele-fg: var(--ion-text-color);
+    --pele-muted: var(--ion-color-step-600);
+    --pele-line: var(--ion-color-step-800);
+    --pele-surface: var(--ion-color-step-100);
+    --pele-surface-alt: var(--ion-color-step-150);
+    --pele-border: var(--ion-color-step-400);
+    --pele-accent: var(--ion-color-primary);
+    margin: 1em auto;
+    text-align: center;
+
+    svg {
+        display: block;
+        margin-inline: auto;
+        max-width: 100%;
+        height: auto;
     }
 }

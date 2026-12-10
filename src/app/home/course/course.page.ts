@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, fromEvent, merge, Observable, pairwise, startWith, Subject, takeUntil, throttleTime} from 'rxjs';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CourseMembers, EvaluationRecord, Lecture, ManService} from '../../man.service';
@@ -32,7 +32,7 @@ import {ModalController} from '@ionic/angular/modal-controller';
 import {DomSanitizer, Title} from '@angular/platform-browser';
 import {PlayHistory} from '../../play-tracker.service';
 import {addIcons} from "ionicons";
-import {checkmarkOutline, closeOutline, documentAttachOutline, documentTextOutline, download, pauseCircleOutline} from "ionicons/icons";
+import {arrowDownOutline, arrowUpOutline, checkmarkOutline, closeOutline, documentAttachOutline, documentTextOutline, download, pauseCircleOutline, swapVerticalOutline} from "ionicons/icons";
 import {ulid} from 'ulid';
 import {AsyncPipe, DatePipe, DecimalPipe, NgClass} from '@angular/common';
 import {PomodoroTimerComponent} from '../../shared/pomodoro-timer.component';
@@ -44,6 +44,14 @@ import {SeekThumbnailCue, seekThumbnailCues} from './seek-thumbnails';
 const IS_SAFARI = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
 type LazyMediaTag = 'youtube-video' | 'hlsjs-video' | 'dash-video';
+
+type SortField = 'default' | 'date' | 'title';
+type SortDirection = 'asc' | 'desc';
+
+interface SortState {
+    field: SortField;
+    direction: SortDirection;
+}
 
 const LAZY_MEDIA_LOADERS: Record<LazyMediaTag, () => Promise<unknown>> = {
     'youtube-video': () => import('@videojs/html/media/youtube-video'),
@@ -63,6 +71,7 @@ interface TextTrackStore {
     templateUrl: './course.page.html',
     styleUrls: ['./course.page.scss'],
     schemas: [CUSTOM_ELEMENTS_SCHEMA],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonHeader,
         IonToolbar,
@@ -123,6 +132,8 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     course: string | null = null;
     courseId: string | null = null;
     videoIdFromSearch: string | null = null;
+    private seekTimeFromSearch: number | null = null;
+    private pendingSeekTime: number | null = null;
     list$!: Observable<Lecture[]>;
     filteredList$!: Observable<Lecture[]>;
     courseProgress = {
@@ -131,6 +142,10 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     };
     searchQuery = '';
     searchQuery$ = new Subject<string>();
+    sort: SortState = { field: 'default', direction: 'asc' };
+    sort$ = new BehaviorSubject<SortState>(this.sort);
+    /** Date sorting is only meaningful when more than one video has a date */
+    canSortByDate = false;
     isAndroid = /Android/i.test(navigator.userAgent);
     isIos = /iPad/i.test(navigator.userAgent) || /iPhone/i.test(navigator.userAgent);
     lastPlayedVideoKey: number | null = null;
@@ -148,12 +163,25 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     isPlayerReady = false;
 
     constructor() {
-        addIcons({ download, documentAttachOutline, documentTextOutline, checkmarkOutline, closeOutline, pauseCircleOutline });
+        addIcons({
+            download,
+            documentAttachOutline,
+            documentTextOutline,
+            checkmarkOutline,
+            closeOutline,
+            pauseCircleOutline,
+            arrowUpOutline,
+            arrowDownOutline,
+            swapVerticalOutline,
+        });
     }
 
     ngOnInit() {
-        // Read optional `video`/`v` query param set by global search or direct link
+        // Read optional `video`/`v` and `t` query params set by global search or direct link
         this.videoIdFromSearch = this.route.snapshot.queryParamMap.get('video') || this.route.snapshot.queryParamMap.get('v');
+        const tParam = this.route.snapshot.queryParamMap.get('t');
+        const t = tParam !== null && tParam.trim() !== '' ? Number(tParam) : NaN;
+        this.seekTimeFromSearch = Number.isFinite(t) && t >= 0 ? t : null;
 
         this.list$ = this.route.paramMap.pipe(
             first(),
@@ -162,7 +190,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
                 const courseParam = s.get('course');
                 this.course = courseParam ? decodeURIComponent(courseParam) : null;
                 this.courseId = s.get('id');
-               if ((this.year && this.course) || this.courseId) {
+                if ((this.year && this.course) || this.courseId) {
                     return combineLatest([
                         this.manService.getVideosInCourse(this.year ?? '', this.course ?? '', this.courseId),
                         this.manService.getPlayRecord(this.year ?? '', this.course ?? '', this.courseId, this.stopPolling$).pipe(startWith(null)),
@@ -174,16 +202,20 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
                         this.course = courseData.name;
                         this.titleService.setTitle(`${courseData.name} | ${this.originalTitle}`);
                         const videos = this.mergeVideoInfo(courseData.lectures, history?.records ?? {}, history?.evaluations ?? {});
+                        this.canSortByDate = videos.filter(v => v.date).length > 1;
                         // Auto-select video from global search / direct link
                         if (this.videoIdFromSearch) {
                             const target = videos.find(v => String(v.id) === this.videoIdFromSearch || v.title === this.videoIdFromSearch);
                             if (target) {
+                                const seekTime = this.seekTimeFromSearch;
+                                this.videoIdFromSearch = null;
+                                this.seekTimeFromSearch = null;
                                 if (this.isPlayerReady) {
-                                    setTimeout(() => this.viewVideo(target), 0);
+                                    setTimeout(() => this.viewVideo(target, seekTime), 0);
                                 } else {
                                     this.pendingVideoToPlay = target;
+                                    this.pendingSeekTime = seekTime;
                                 }
-                                this.videoIdFromSearch = null;
                             }
                         }
                         return videos;
@@ -197,15 +229,19 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             })
         );
 
-        this.filteredList$ = combineLatest([this.list$, this.searchQuery$.pipe(startWith(''))]).pipe(
-            map(([videos, query]) => this.filterVideos(videos, query))
+        this.filteredList$ = combineLatest([
+            this.list$,
+            this.searchQuery$.pipe(startWith('')),
+            this.sort$,
+        ]).pipe(
+            map(([videos, query, sort]) => this.sortVideos(this.filterVideos(videos, query), sort))
         );
     }
 
     ngAfterViewInit() {
         this.isPlayerReady = true;
         if (this.pendingVideoToPlay) {
-            this.viewVideo(this.pendingVideoToPlay);
+            this.viewVideo(this.pendingVideoToPlay, this.pendingSeekTime);
             this.pendingVideoToPlay = null;
         }
 
@@ -388,12 +424,17 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             if (!this.seekThumbnails) {
                 this.showSeekThumbnails(thumbnailSources, media.duration);
             }
-            // On video load, seek to last played position
-            const endTime = this.currentVideo.history?.end_time;
-            if (endTime
-                && this.expectVideoTimeJump
-                && (!this.currentVideo.duration || ((endTime / this.currentVideo.duration) < 0.995))) {
-                media.currentTime = endTime;
+            // On video load, seek to requested timestamp or last played position
+            if (typeof this.pendingSeekTime === 'number') {
+                media.currentTime = this.pendingSeekTime;
+                this.pendingSeekTime = null;
+            } else {
+                const endTime = this.currentVideo.history?.end_time;
+                if (endTime
+                    && this.expectVideoTimeJump
+                    && (!this.currentVideo.duration || ((endTime / this.currentVideo.duration) < 0.995))) {
+                    media.currentTime = endTime;
+                }
             }
             this.expectVideoTimeJump = false;
         }, opts);
@@ -414,7 +455,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             // @ts-ignore
             return ('' + history[b].played_at).localeCompare(history[a].played_at);
         }).slice(0, 1)[0] ?? null;
-       const videoInfo = Object.values(videos).map(lecture => {
+        const videoInfo = Object.values(videos).map(lecture => {
             const lectureId = lecture.id;
             const lectureHistory = (lectureId !== undefined ? history[lectureId] : undefined)
                 ?? (((lectureId !== undefined && lectureId in evaluations && lecture.duration) ? { // If evaluation exists, treat as watched
@@ -451,13 +492,63 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         );
     }
 
+    setSort(field: Exclude<SortField, 'default'>) {
+        if (this.sort.field === field) {
+            this.sort = {
+                field,
+                direction: this.sort.direction === 'asc' ? 'desc' : 'asc',
+            };
+        } else {
+            this.sort = {
+                field,
+                direction: field === 'date' ? 'desc' : 'asc',
+            };
+        }
+        this.sort$.next(this.sort);
+    }
+
+    sortVideos(videos: Lecture[], sort: SortState): Lecture[] {
+        if (sort.field === 'default') {
+            return videos;
+        }
+
+        const dir = sort.direction === 'asc' ? 1 : -1;
+        const compareTitle = (a: Lecture, b: Lecture) =>
+            a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
+
+        return [...videos].sort((a, b) => {
+            if (sort.field === 'title') {
+                return compareTitle(a, b) * dir;
+            }
+
+            const timeA = this.getLectureTimestamp(a);
+            const timeB = this.getLectureTimestamp(b);
+
+            if (timeA === null && timeB === null) {
+                return compareTitle(a, b);
+            }
+            if (timeA === null) return 1;
+            if (timeB === null) return -1;
+
+            return timeA !== timeB ? (timeA - timeB) * dir : compareTitle(a, b);
+        });
+    }
+
+    private getLectureTimestamp(video: Lecture): number | null {
+        if (!video.date) {
+            return null;
+        }
+        const timestamp = new Date(video.date).getTime();
+        return Number.isNaN(timestamp) ? null : timestamp;
+    }
+
     onSearchChange(event: Event) {
         const target = event.target as HTMLIonSearchbarElement;
         this.searchQuery = target.value ?? '';
         this.searchQuery$.next(this.searchQuery);
     }
 
-    viewVideo(video: Lecture) {
+    viewVideo(video: Lecture, seekTime: number | null = null) {
         const allSources = video.sources;
         const probe = document.createElement('video');
         video.sources = allSources.filter(source => {
@@ -479,6 +570,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             video.sources = h264Sources.length > 0 ? h264Sources : allSources;
         }
         this.currentVideo = video;
+        this.pendingSeekTime = seekTime;
         this.expectVideoTimeJump = true;
         this.isEvaluated = false;
         this.sessionUid = ulid();
@@ -566,7 +658,20 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             componentProps: { video: this.currentVideo },
         });
         await modal.present();
-        logEvent(this.analytics, 'view_transcript', {video_id: this.currentVideo.id, video_title: this.currentVideo.title});
+        if (this.consentService.current === 'granted') {
+            logEvent(this.analytics, 'view_transcript', {video_id: this.currentVideo.id, video_title: this.currentVideo.title});
+        }
+        const {role, data} = await modal.onDidDismiss<{seconds?: number}>();
+        if (role === 'seek' && typeof data?.seconds === 'number') {
+            this.expectVideoTimeJump = false;
+            if (this.media) {
+                this.pendingSeekTime = this.media.readyState < 1 ? data.seconds : null;
+                this.media.currentTime = data.seconds;
+                void this.media.play()?.catch(() => undefined);
+            } else {
+                this.pendingSeekTime = data.seconds;
+            }
+        }
     }
 
     preventMouseEvent($event: MouseEvent) {

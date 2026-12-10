@@ -1,4 +1,4 @@
-import {Component, inject} from '@angular/core';
+import {Component, inject, ChangeDetectionStrategy} from '@angular/core';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonRouterLinkWithHref} from '@ionic/angular/ion-router-link';
 import {AsyncPipe} from '@angular/common';
@@ -56,6 +56,7 @@ import {ConsentService} from '../consent.service';
             flex: 0 0 auto;
         }
     `],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [IonButton, AsyncPipe, RouterLink, IonRouterLinkWithHref],
 })
 export class ConsentBannerComponent {
