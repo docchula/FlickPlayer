@@ -20,6 +20,12 @@ app-modal-document.docked {
     }
 }
 
+// Ionic's Material header shadow looks heavy against the panel. The header opts out with `ion-no-border`,
+// and a hairline divider takes its place.
+app-modal-document ion-header {
+    border-bottom: 1px solid var(--ion-color-step-150, #e6e6e6);
+}
+
 .markdown-body {
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -123,13 +129,6 @@ app-modal-document.docked {
     border-radius: 4px;
     border-left: 4px solid var(--ion-color-warning);
     background: var(--ion-color-step-100, #f4f4f4);
-
-    // Keep it visible while reading on large screens
-    @media (min-width: 992px) {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-    }
 }
 
 .ai-models {
@@ -189,12 +188,6 @@ app-modal-document.docked {
             padding-left: 2.25rem;
             font-size: 0.7rem;
         }
-    }
-
-    // Sit below the sticky disclaimer
-    @media (min-width: 992px) {
-        top: 5rem;
-        max-height: calc(92vh - 13rem);
     }
 
     // Not enough room beside the text on narrow screens

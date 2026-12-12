@@ -56,7 +56,9 @@
                             Set playback speed
                         </ion-button>
                         @if (currentVideo.id && currentVideo.has_document) {
-                        <ion-button (click)="openDocument()" fill="outline" size="small" class="set-playback-speed-button">
+                        <ion-button (click)="documentDocked() ? documentDocked.set(false) : openDocument()"
+                            [fill]="documentDocked() ? 'solid' : 'outline'" [attr.aria-pressed]="documentDocked()"
+                            size="small" class="set-playback-speed-button">
                             <ion-icon slot="start" name="document-text-outline"></ion-icon>
                             Transcript
                         </ion-button>
