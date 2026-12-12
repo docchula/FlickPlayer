@@ -81,7 +81,7 @@ describe('QuizComponent', () => {
         toggle();
 
         expect(icon()).toBe('chevron-up');
-        expect(el.querySelector('.quiz-disclaimer')?.textContent).toContain('AI-generated');
+        expect(el.querySelector('.quiz-disclaimer')?.textContent).toContain('AI makes mistakes.');
         expect(Array.from(el.querySelectorAll('.quiz-prompt')).map(n => n.textContent?.trim())).toEqual([
             '1. Which drug inhibits cell wall synthesis?',
             '2. Which target does aminoglycoside bind?',
