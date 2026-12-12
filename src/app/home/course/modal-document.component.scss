@@ -9,6 +9,10 @@ ion-modal.modal-document {
     --max-height: 100%;
 }
 
+ion-header ion-toolbar ion-title.ios {
+  position: relative !important;
+}
+
 // Beside the video on the course page, which sets its height
 app-modal-document.docked {
     display: flex;
