@@ -1,4 +1,4 @@
-<ion-header>
+<ion-header class="ion-no-border">
     <ion-toolbar>
         <ion-title [title]="video?.title ? 'Transcript: ' + video.title : 'Transcript'">
             Transcript@if (video?.title) {: {{ video.title }}}
@@ -13,6 +13,11 @@
             @if (!loading() && !error() && html()) {
                 <ion-button (click)="printPdf()" aria-label="Print" title="Print / Save as PDF">
                     <ion-icon slot="icon-only" name="print-outline"></ion-icon>
+                </ion-button>
+            }
+            @if (docked) {
+                <ion-button (click)="openFullScreen()" aria-label="Full screen" title="Full screen">
+                    <ion-icon slot="icon-only" name="expand-outline"></ion-icon>
                 </ion-button>
             }
             <ion-button (click)="close()" aria-label="Close" title="Close">

@@ -145,6 +145,40 @@ describe('ModalDocumentComponent', () => {
         expect(modalDismiss).toHaveBeenCalledWith({seconds: 0}, 'seek');
     });
 
+    it('beside the video, emits seek, full screen at the section being read and close instead of dismissing', async () => {
+        const component = fixture.componentInstance;
+        component.docked = true;
+        const seekTo = jasmine.createSpy('seekTo');
+        const fullScreen = jasmine.createSpy('fullScreen');
+        const closed = jasmine.createSpy('closed');
+        component.seekTo.subscribe(seekTo);
+        component.fullScreen.subscribe(fullScreen);
+        component.closed.subscribe(closed);
+        fixture.autoDetectChanges();
+        TestBed.inject(ApplicationRef).tick();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.classList).toContain('docked');
+        fixture.nativeElement.querySelectorAll('button.doc-timestamp')[1].click();
+        expect(seekTo).toHaveBeenCalledWith(754);
+
+        component.scrollTo(1);
+        fixture.nativeElement.querySelector('ion-icon[name="expand-outline"]').closest('ion-button').click();
+        expect(fullScreen).toHaveBeenCalledWith('Penicillin');
+
+        fixture.nativeElement.querySelector('ion-icon[name="close-outline"]').closest('ion-button').click();
+        expect(closed).toHaveBeenCalledTimes(1);
+        expect(modalDismiss).not.toHaveBeenCalled();
+    });
+
+    it('has no full-screen button in the modal', async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.classList).not.toContain('docked');
+        expect(fixture.nativeElement.querySelector('ion-icon[name="expand-outline"]')).toBeNull();
+    });
+
     it('removes timestamp buttons from the printout', async () => {
         fixture.autoDetectChanges();
         TestBed.inject(ApplicationRef).tick();

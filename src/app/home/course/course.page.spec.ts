@@ -1,3 +1,4 @@
+import {signal} from '@angular/core';
 import {BehaviorSubject, Subject} from 'rxjs';
 import {CoursePage} from './course.page';
 import {CourseMembers, EvaluationRecord, Lecture} from '../../man.service';
@@ -441,6 +442,7 @@ describe('CoursePage.openDocumentModal', () => {
             expectVideoTimeJump: true,
             pendingSeekTime: null as number | null,
             media,
+            seekVideo: CoursePage.prototype.seekVideo,
         };
 
         await CoursePage.prototype.openDocumentModal.call(ctx);
@@ -466,6 +468,7 @@ describe('CoursePage.openDocumentModal', () => {
             expectVideoTimeJump: true,
             pendingSeekTime: null as number | null,
             media,
+            seekVideo: CoursePage.prototype.seekVideo,
         };
 
         await CoursePage.prototype.openDocumentModal.call(ctx);
@@ -492,11 +495,91 @@ describe('CoursePage.openDocumentModal', () => {
             expectVideoTimeJump: true,
             pendingSeekTime: null as number | null,
             media,
+            seekVideo: CoursePage.prototype.seekVideo,
         };
 
         await CoursePage.prototype.openDocumentModal.call(ctx);
 
         expect(media.currentTime).toBe(12);
         expect(play).not.toHaveBeenCalled();
+    });
+
+    it('opens at the given heading, for full screen from beside the video', async () => {
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'cancel', data: null}),
+        };
+        const create = jasmine.createSpy('create').and.resolveTo(modal);
+        const ctx = {modalCtrl: {create}, currentVideo: lecture({id: 1, title: 'Antibiotics'})};
+
+        await CoursePage.prototype.openDocumentModal.call(ctx, 'Penicillin');
+
+        expect(create.calls.mostRecent().args[0].componentProps).toEqual({video: ctx.currentVideo, headingPath: 'Penicillin'});
+    });
+});
+
+describe('CoursePage.openDocument', () => {
+    function context() {
+        return {
+            alertController: {},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            documentDocked: signal(false),
+            openDocumentModal: jasmine.createSpy('openDocumentModal').and.resolveTo(),
+        };
+    }
+
+    beforeEach(() => {
+        localStorage.setItem('aiDocDisclaimerAcceptedAt', String(Date.now()));
+    });
+
+    afterEach(() => {
+        localStorage.removeItem('aiDocDisclaimerAcceptedAt');
+    });
+
+    it('shows the transcript beside the video when the columns sit side by side', async () => {
+        spyOn(window, 'matchMedia').and.returnValue({matches: true} as MediaQueryList);
+        const ctx = context();
+
+        await CoursePage.prototype.openDocument.call(ctx);
+
+        expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 992px)');
+        expect(ctx.documentDocked()).toBeTrue();
+        expect(ctx.openDocumentModal).not.toHaveBeenCalled();
+    });
+
+    it('opens the full-screen modal on smaller screens', async () => {
+        spyOn(window, 'matchMedia').and.returnValue({matches: false} as MediaQueryList);
+        const ctx = context();
+
+        await CoursePage.prototype.openDocument.call(ctx);
+
+        expect(ctx.documentDocked()).toBeFalse();
+        expect(ctx.openDocumentModal).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CoursePage.seekVideo', () => {
+    it('seeks and plays without closing the transcript beside the video', () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const ctx = {documentDocked: signal(true), expectVideoTimeJump: true, pendingSeekTime: null, media: {currentTime: 0, readyState: 1, play}};
+
+        CoursePage.prototype.seekVideo.call(ctx, 754);
+
+        expect(ctx.media.currentTime).toBe(754);
+        expect(play).toHaveBeenCalledTimes(1);
+        expect(ctx.documentDocked()).toBeTrue();
+    });
+});
+
+describe('CoursePage.viewVideo', () => {
+    it('closes the transcript beside the video when another lecture starts', () => {
+        const ctx = {documentDocked: signal(true), attachMedia: jasmine.createSpy('attachMedia').and.resolveTo()};
+
+        CoursePage.prototype.viewVideo.call(ctx, lecture({id: 2}));
+
+        expect(ctx.documentDocked()).toBeFalse();
+        expect(ctx.attachMedia).toHaveBeenCalled();
     });
 });
