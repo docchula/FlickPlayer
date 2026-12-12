@@ -1,5 +1,6 @@
 import '@videojs/html/video/skin';
 import '@videojs/html/ui/playback-rate-button';
+import '@videojs/html/ui/menu-checkbox-item';
 import {VideoSkinElement} from '@videojs/html/video';
 
 /**
@@ -98,44 +99,73 @@ ${PAUSED_IDLE} :is(.video-controls-center, .video-controls-backdrop, .video-cont
 }
 `;
 
+const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
+// Holding the video to speed it up stays off until a student turns it on, so a long press can't speed it up by accident.
+const HOLD_SPEED_ITEM = `
+<media-menu-checkbox-item id="flick-hold-speed" class="media-menu-trigger-item flick-hold-speed">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="media-menu-trigger-item-icon" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
+<span>Hold for 2× speed</span>
+<media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
+</media-menu-checkbox-item>`;
+const HOLD_STYLES = `
+:host([data-hold-enabled]) .media-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.flick-hold-speed[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
+:host([data-hold-speed]) .media-container::before {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
+  padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .72); color: #fff; font: 600 13px/1.2 inherit;
+}
+:host([data-hold-speed="2"]) .media-container::before { content: "2×"; }
+:host([data-hold-speed="3"]) .media-container::before { content: "3×"; }
+`;
+
 function createTemplate(): HTMLTemplateElement {
     const template = VideoSkinElement.template!.cloneNode(true) as HTMLTemplateElement;
     const controls = document.createElement('template');
     controls.innerHTML = PLAYBACK_RATE_CONTROLS;
     template.content.querySelector('.video-controls-settings-button')!.before(controls.content);
+    const holdItem = document.createElement('template');
+    holdItem.innerHTML = HOLD_SPEED_ITEM;
+    template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(holdItem.content);
     return template;
 }
 
 let playbackRateSheet: CSSStyleSheet | undefined;
 
-interface ControlsStore {
-    state: { toggleControls?: (forceShow?: boolean) => boolean };
+interface SkinStore {
+    state: { paused?: boolean; playbackRate?: number; setPlaybackRate?: (r: number) => void; toggleControls?: (f?: boolean) => boolean };
 }
+type HoldState = { phase: 'idle' } | { phase: 'pending'; timer: number; abort: AbortController } | { phase: 'active'; previousRate: number; abort: AbortController };
 
 export class FlickVideoSkinElement extends VideoSkinElement {
     static override template = createTemplate();
+    #hold: HoldState = {phase: 'idle'};
 
     constructor() {
         super();
         if (!playbackRateSheet) {
             playbackRateSheet = new CSSStyleSheet();
-            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES);
+            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + HOLD_STYLES);
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
+        this.shadowRoot!.getElementById('flick-hold-speed')!.addEventListener('checked-change', (event) => {
+            const enabled = (event as CustomEvent<{checked: boolean}>).detail.checked;
+            this.toggleAttribute('data-hold-enabled', enabled);
+            if (!enabled) this.#endHold();
+        });
 
         // While paused, video.js treats the controls as visible, so its touch tap always hides them (again). When they
         // are hidden by PAUSED_IDLE_STYLES, take that tap over and show the controls instead. Listening on the shadow
         // root in the capture phase runs before the skin's own container listeners and gestures.
         let revealing = false;
         this.shadowRoot!.addEventListener('pointerdown', (event: Event) => {
-            revealing = (event as PointerEvent).pointerType === 'touch' && this.#isPausedIdle() && this.#showControls();
-            if (revealing) {
-                event.stopPropagation();
-            }
+            const pointer = event as PointerEvent;
+            revealing = pointer.pointerType === 'touch' && this.#isPausedIdle() && this.#showControls();
+            if (revealing) event.stopPropagation();
+            else this.#startHold(pointer);
         }, {capture: true});
         // A pause that comes without user activity (e.g. from the app) should still show the controls for a moment.
         // 'pause' does not bubble, but the capture phase reaches this ancestor of the media element.
-        this.addEventListener('pause', () => this.#showControls(), {capture: true});
+        this.addEventListener('pause', () => { this.#endHold(); this.#showControls(); }, {capture: true});
         for (const type of ['pointerup', 'pointercancel'] as const) {
             this.shadowRoot!.addEventListener(type, (event) => {
                 if (revealing && (event as PointerEvent).pointerType === 'touch') {
@@ -146,12 +176,44 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         }
     }
 
-    #isPausedIdle(): boolean {
-        return !!this.shadowRoot!.querySelector(PAUSED_IDLE);
+    override disconnectedCallback() { this.#endHold(); super.disconnectedCallback(); }
+    #isPausedIdle(): boolean { return !!this.shadowRoot!.querySelector(PAUSED_IDLE); }
+    #store(): SkinStore | undefined { return (this.closest('video-player') as (Element & { store?: SkinStore }) | null)?.store; }
+
+    #startHold(event: PointerEvent) {
+        if (!this.hasAttribute('data-hold-enabled') || this.#hold.phase !== 'idle' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
+        const store = this.#store();
+        if (store?.state.paused !== false || typeof store.state.setPlaybackRate !== 'function') return;
+        const abort = new AbortController();
+        window.addEventListener('pointermove', (e) => {
+            if (this.#hold.phase === 'pending' && e.pointerId === event.pointerId && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 10) this.#endHold();
+        }, {signal: abort.signal});
+        for (const type of ['pointerup', 'pointercancel', 'blur'] as const) {
+            window.addEventListener(type, (e) => { if (!(e instanceof PointerEvent) || e.pointerId === event.pointerId) this.#endHold(); }, {signal: abort.signal});
+        }
+        const timer = window.setTimeout(() => {
+            const current = this.#store();
+            if (this.#hold.phase !== 'pending' || current?.state.paused !== false) { this.#endHold(); return; }
+            const previousRate = current.state.playbackRate ?? 1;
+            const holdRate = previousRate >= 2 ? 3 : 2;
+            current.state.setPlaybackRate?.(holdRate);
+            this.setAttribute('data-hold-speed', String(holdRate));
+            this.#hold = {phase: 'active', previousRate, abort};
+        }, 500);
+        this.#hold = {phase: 'pending', timer, abort};
+    }
+
+    #endHold() {
+        if (this.#hold.phase === 'idle') return;
+        this.#hold.abort.abort();
+        if (this.#hold.phase === 'pending') window.clearTimeout(this.#hold.timer);
+        else { this.#store()?.state.setPlaybackRate?.(this.#hold.previousRate); this.removeAttribute('data-hold-speed'); }
+        this.#hold = {phase: 'idle'};
     }
 
     #showControls(): boolean {
-        const store = (this.closest('video-player') as (Element & { store?: ControlsStore }) | null)?.store;
+        const store = this.#store();
         if (typeof store?.state.toggleControls !== 'function') {
             return false;
         }
