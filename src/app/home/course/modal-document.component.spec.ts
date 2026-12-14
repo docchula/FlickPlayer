@@ -3,15 +3,11 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {IonApp} from '@ionic/angular/ion-app';
 import {ModalController} from '@ionic/angular/modal-controller';
 import {provideIonicAngular} from '@ionic/angular/provide';
-import {of, Subject, throwError} from 'rxjs';
+import {of} from 'rxjs';
 import {delay} from 'rxjs/operators';
 import {ModalDocumentComponent} from './modal-document.component';
 import {renderMermaidForPrint} from './mermaid-diagrms';
 import {ManService} from '../../man.service';
-import {formatTimestampLabel, markedWithMath, parseTimestampSeconds} from './markdown-math';
-
-// Gives each test a distinct video ID so tests do not collide in ModalDocumentComponent's module-level cache.
-let nextVideoId = 1;
 
 async function waitFor<T>(check: () => T | null | undefined, timeoutMs = 5000): Promise<T> {
     const deadline = Date.now() + timeoutMs;
@@ -24,6 +20,8 @@ async function waitFor<T>(check: () => T | null | undefined, timeoutMs = 5000): 
     }
     throw new Error('Timed out waiting for Mermaid diagram to render');
 }
+
+import {formatTimestampLabel, markedWithMath, parseTimestampSeconds} from './markdown-math';
 
 describe('timestamp helpers and Markdown parsing', () => {
     it('parses valid HH:MM:SS timestamps and rejects invalid ones', () => {
@@ -75,7 +73,6 @@ describe('timestamp helpers and Markdown parsing', () => {
 describe('ModalDocumentComponent', () => {
     let fixture: ComponentFixture<ModalDocumentComponent>;
     let modalDismiss: jasmine.Spy;
-    let videoId: number;
     const document = [
         '# Antibiotics',
         '',
@@ -91,17 +88,16 @@ describe('ModalDocumentComponent', () => {
     ].join('\n');
 
     beforeEach(() => {
-        videoId = nextVideoId++;
         modalDismiss = jasmine.createSpy('dismiss');
         TestBed.configureTestingModule({
             imports: [ModalDocumentComponent],
             providers: [
-                {provide: ManService, useValue: {getVideo: () => of({id: videoId, document})}},
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document})}},
                 {provide: ModalController, useValue: {dismiss: modalDismiss}},
             ],
         });
         fixture = TestBed.createComponent(ModalDocumentComponent);
-        fixture.componentInstance.video = {id: videoId, title: 'Antibiotics', lecturer: 'A'};
+        fixture.componentInstance.video = {id: 1, title: 'Antibiotics', lecturer: 'A'};
     });
 
     it('highlights the section from the search hit without changing it after rendering', async () => {
@@ -204,16 +200,15 @@ describe('ModalDocumentComponent', () => {
 
 describe('ModalDocumentComponent mermaid rendering', () => {
     function createFixture(markdown: string): ComponentFixture<ModalDocumentComponent> {
-        const id = nextVideoId++;
         TestBed.configureTestingModule({
             imports: [ModalDocumentComponent],
             providers: [
-                {provide: ManService, useValue: {getVideo: () => of({id, document: markdown})}},
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: markdown})}},
                 {provide: ModalController, useValue: {dismiss: jasmine.createSpy('dismiss')}},
             ],
         });
         const fixture = TestBed.createComponent(ModalDocumentComponent);
-        fixture.componentInstance.video = {id, title: 'Antibiotics', lecturer: 'A'};
+        fixture.componentInstance.video = {id: 1, title: 'Antibiotics', lecturer: 'A'};
         fixture.autoDetectChanges();
         TestBed.inject(ApplicationRef).tick();
         return fixture;
@@ -293,19 +288,18 @@ describe('ModalDocumentComponent presented', () => {
     // 0ms: the document renders while the modal is still hidden, before it is presented
     for (const ms of [0, 50, 400]) {
         it(`scrolls to the search hit section (response after ${ms}ms)`, async () => {
-            const id = nextVideoId++;
             TestBed.configureTestingModule({
                 imports: [HostComponent],
                 providers: [
                     provideIonicAngular(),
-                    {provide: ManService, useValue: {getVideo: () => of({id, document: longDocument}).pipe(delay(ms))}},
+                    {provide: ManService, useValue: {getVideo: () => of({id: 1, document: longDocument}).pipe(delay(ms))}},
                 ],
             });
             const host = TestBed.createComponent(HostComponent);
             host.autoDetectChanges();
             const modal = await TestBed.inject(ModalController).create({
                 component: ModalDocumentComponent,
-                componentProps: {video: {id, title: 'Antibiotics', lecturer: 'A'}, headingPath: 'Antibiotics > Mitral valve'},
+                componentProps: {video: {id: 1, title: 'Antibiotics', lecturer: 'A'}, headingPath: 'Antibiotics > Mitral valve'},
             });
             await modal.present();
             await new Promise(r => setTimeout(r, 1500));
@@ -320,19 +314,18 @@ describe('ModalDocumentComponent presented', () => {
     }
 
     it('renders mermaid diagrams and scrolls to the target heading below them', async () => {
-        const id = nextVideoId++;
         TestBed.configureTestingModule({
             imports: [HostComponent],
             providers: [
                 provideIonicAngular(),
-                {provide: ManService, useValue: {getVideo: () => of({id, document: longDocumentWithMermaid})}},
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: longDocumentWithMermaid})}},
             ],
         });
         const host = TestBed.createComponent(HostComponent);
         host.autoDetectChanges();
         const modal = await TestBed.inject(ModalController).create({
             component: ModalDocumentComponent,
-            componentProps: {video: {id, title: 'Antibiotics', lecturer: 'A'}, headingPath: 'Antibiotics > Mitral valve'},
+            componentProps: {video: {id: 1, title: 'Antibiotics', lecturer: 'A'}, headingPath: 'Antibiotics > Mitral valve'},
         });
         try {
             await modal.present();
@@ -353,20 +346,19 @@ describe('ModalDocumentComponent presented', () => {
     });
 
     it('dismisses with seek payload when a rendered timestamp button is clicked', async () => {
-        const id = nextVideoId++;
         const docWithTimestamp = '# Antibiotics\n\n[00:12:34] Penicillin inhibits cell wall synthesis.';
         TestBed.configureTestingModule({
             imports: [HostComponent],
             providers: [
                 provideIonicAngular(),
-                {provide: ManService, useValue: {getVideo: () => of({id, document: docWithTimestamp})}},
+                {provide: ManService, useValue: {getVideo: () => of({id: 1, document: docWithTimestamp})}},
             ],
         });
         const host = TestBed.createComponent(HostComponent);
         host.autoDetectChanges();
         const modal = await TestBed.inject(ModalController).create({
             component: ModalDocumentComponent,
-            componentProps: {video: {id, title: 'Antibiotics', lecturer: 'A'}},
+            componentProps: {video: {id: 1, title: 'Antibiotics', lecturer: 'A'}},
         });
         await modal.present();
         await new Promise(r => setTimeout(r, 300));

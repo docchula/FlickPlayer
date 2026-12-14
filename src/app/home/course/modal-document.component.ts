@@ -15,9 +15,6 @@ import {closeOutline, expandOutline, playOutline, printOutline} from 'ionicons/i
 import {Lecture, ManService} from '../../man.service';
 import {renderMermaidForPrint, renderMermaidBlocks} from './mermaid-diagrms';
 import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
-import {catchError, shareReplay, throwError} from 'rxjs';
-
-const videoCache = new Map<string, ReturnType<ManService['getVideo']>>();
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
@@ -224,20 +221,6 @@ export class ModalDocumentComponent implements OnInit {
     private modalCtrl = inject(ModalController);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
     private injector = inject(Injector);
-    private getVideoCached(id: string) {
-        let request$ = videoCache.get(id);
-        if (!request$) {
-            request$ = this.manService.getVideo(id).pipe(
-                catchError(err => {
-                    videoCache.delete(id);
-                    return throwError(() => err);
-                }),
-                shareReplay(1),
-            );
-            videoCache.set(id, request$);
-        }
-        return request$;
-    }
 
     @Input() video!: Pick<Lecture, 'id' | 'title' | 'lecturer'>;
     // Section to scroll to once loaded, as `Title > Heading > Subheading` (from a search hit).
@@ -265,7 +248,7 @@ export class ModalDocumentComponent implements OnInit {
     activeHeading = signal(-1);
 
     ngOnInit() {
-        this.getVideoCached(String(this.video.id)).subscribe({
+        this.manService.getVideo(String(this.video.id)).subscribe({
             next: info => {
                 const document = info?.document?.trim();
                 if (document) {
