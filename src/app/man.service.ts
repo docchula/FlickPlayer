@@ -1,7 +1,7 @@
 import {inject, Injectable} from '@angular/core';
 import {HttpClient, HttpHeaders} from '@angular/common/http';
 import {combineLatestWith, Observable, of, startWith, takeUntil, timer} from 'rxjs';
-import {catchError, map, shareReplay, switchMap, take, timeout} from 'rxjs/operators';
+import {catchError, map, shareReplay, switchMap, take, tap, timeout} from 'rxjs/operators';
 import {PlayHistory, PlayHistoryValue, PlayTrackerService} from './play-tracker.service';
 import {AuthService} from './auth.service';
 
@@ -14,6 +14,8 @@ export class ManService {
     private playTracker = inject(PlayTrackerService);
 
     private videoList?: Observable<CourseListResponse | null>;
+    // Video documents by video ID, so reopening a transcript does not call the API again.
+    private videoDocuments = new Map<string, Observable<LectureDocInfo | null>>();
     private endpoint = ['https://flick-man-app.docchula.com/', 'https://flick-man-cdn.docchula.com/'];
     private originalEndpoint = ['https://flick-man-cdn.docchula.com/'];
     private httpOptions = {
@@ -135,11 +137,35 @@ export class ManService {
             console.error('ManService ID token is not set.');
             return of(null);
         }
-        return this.http.post<{ data: { video: LectureDocInfo | null } }>(
+        const cached = this.videoDocuments.get(videoId);
+        if (cached) {
+            return cached;
+        }
+        // Only a response with a document stays cached. An error, or a response without a document
+        // (such as a GraphQL error reported with HTTP 200), is dropped so the next call tries again.
+        const forget = () => {
+            if (this.videoDocuments.get(videoId) === request) {
+                this.videoDocuments.delete(videoId);
+            }
+        };
+        const request: Observable<LectureDocInfo | null> = this.http.post<{ data: { video: LectureDocInfo | null } }>(
             this.getEndpointLocation() + 'graphql',
             body,
             this.httpOptions
-        ).pipe(map(response => response?.data?.video ?? null));
+        ).pipe(
+            map(response => response?.data?.video ?? null),
+            tap({
+                next: video => {
+                    if (!video?.document) {
+                        forget();
+                    }
+                },
+                error: forget,
+            }),
+            shareReplay(1),
+        );
+        this.videoDocuments.set(videoId, request);
+        return request;
     }
 
     getVideoQuiz(videoId: string): Observable<QuizQuestion[] | null> {
