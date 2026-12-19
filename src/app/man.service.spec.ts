@@ -271,6 +271,16 @@ describe('ManService', () => {
             req.flush({data: {course: {id: '42', category: '1st year', name: 'Anatomy', videos: []}, streamKey: 'secret'}});
         });
 
+        it('tells whether the course comes from MDCU E-Learning', done => {
+            service.getVideosInCourse(null, null, '42').subscribe(result => {
+                expect(result!.isRemote).toBeTrue();
+                done();
+            });
+            const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
+            expect(req.request.body.query).toContain('is_remote');
+            req.flush({data: {course: {id: '42', category: '1st year', name: 'Anatomy', is_remote: true, videos: []}, streamKey: 'secret'}});
+        });
+
         it('maps an unknown course to null', done => {
             service.getVideosInCourse(null, null, '42').subscribe(result => {
                 expect(result).toBeNull();

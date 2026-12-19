@@ -108,8 +108,21 @@ const ZOOM_SLIDE_CONTROLS = `
 <span>Zoom to slide</span>
 </media-tooltip>`;
 
+/*
+ * An E-Learning frame is 2:1. The lecturer fills the left third, and the 16:9 projector picture spans the rest of the
+ * width and the middle 3/4 of the height. The zoom centres that picture: the 2:1 inline player fits it by height (4/3),
+ * a full screen no wider than 16:9 fits it by width (3/2). The clip hides the strip of the lecturer the 4/3 zoom leaves.
+ */
 const ZOOM_SLIDE_STYLES = `
-.media-container > slot::slotted([data-zoom-slide]) { transform: scale(1.5); transform-origin: 100% 50%; }
+:host(:not([slide-zoom])) .video-controls-zoom-slide-button { display: none; }
+.media-skin { --flick-slide-zoom: calc(4 / 3); }
+.media-container > slot::slotted([data-zoom-slide]) {
+  transform: translateX(calc(var(--flick-slide-zoom) * -100% / 6)) scale(var(--flick-slide-zoom));
+  clip-path: inset(0 0 0 calc(100% / 3));
+}
+@media (max-aspect-ratio: 16/9) {
+  .media-skin:has(.media-fullscreen-button[data-fullscreen]) { --flick-slide-zoom: 1.5; }
+}
 .video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
 `;
 
