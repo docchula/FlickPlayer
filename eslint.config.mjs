@@ -1,26 +1,18 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import js from "@eslint/js";
-import { FlatCompat } from "@eslint/eslintrc";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const compat = new FlatCompat({
-    baseDirectory: __dirname,
-    recommendedConfig: js.configs.recommended,
-    allConfig: js.configs.all
-});
+import tseslint from "typescript-eslint";
+import angular from "angular-eslint";
 
 export default defineConfig([globalIgnores(["**/node_modules/"]), {
     files: ["**/*.ts"],
 
-    extends: compat.extends(
-        "eslint:recommended",
-        "plugin:@typescript-eslint/recommended",
-        "plugin:@angular-eslint/recommended",
-        "plugin:@angular-eslint/template/process-inline-templates",
-    ),
+    extends: [
+        js.configs.recommended,
+        tseslint.configs.recommended,
+        angular.configs.tsRecommended,
+    ],
+
+    processor: angular.processInlineTemplates,
 
     rules: {
         "@angular-eslint/directive-selector": ["error", {
@@ -36,6 +28,9 @@ export default defineConfig([globalIgnores(["**/node_modules/"]), {
         }],
 
         "@angular-eslint/component-class-suffix": "off",
+        // The Angular 22 migration pinned existing components to ChangeDetectionStrategy.Eager to keep
+        // the pre-v22 default. Remove this once components are migrated to OnPush.
+        "@angular-eslint/prefer-on-push-component-change-detection": "off",
         "@typescript-eslint/ban-ts-comment": "off",
         "@typescript-eslint/no-unused-vars": "off",
         "no-prototype-builtins": "off",
@@ -55,10 +50,10 @@ export default defineConfig([globalIgnores(["**/node_modules/"]), {
 }, {
     files: ["**/*.html"],
 
-    extends: compat.extends(
-        "plugin:@angular-eslint/template/recommended",
-        "plugin:@angular-eslint/template/accessibility",
-    ),
+    extends: [
+        angular.configs.templateRecommended,
+        angular.configs.templateAccessibility,
+    ],
 
     rules: {
         "no-undefined": "error",

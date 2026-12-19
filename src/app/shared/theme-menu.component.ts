@@ -1,4 +1,4 @@
-import {Component, inject} from '@angular/core';
+import {Component, inject, ChangeDetectionStrategy} from '@angular/core';
 import {AsyncPipe} from '@angular/common';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonIcon} from '@ionic/angular/ion-icon';
@@ -23,6 +23,7 @@ import {ThemeMode} from '../theme/theme.model';
     selector: 'app-theme-menu',
     templateUrl: './theme-menu.component.html',
     styleUrls: ['./theme-menu.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [IonButton, IonIcon, IonPopover, IonList, IonItem, IonLabel, AsyncPipe],
 })
 export class ThemeMenuComponent {

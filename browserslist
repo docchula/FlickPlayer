@@ -5,8 +5,8 @@
 # You can see what browsers were selected by your queries by running:
 #   npx browserslist
 
-Chrome >= 111
-Edge >= 111
-Firefox >= 112
+Chrome >= 119
+Edge >= 119
+Firefox >= 119
 Safari >= 17
 iOS >= 17

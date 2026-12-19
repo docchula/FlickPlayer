@@ -18,7 +18,7 @@ import {ColorScheme, SEMANTIC_ROLES, ThemeSeed} from './theme.model';
 const SCHEMES: ColorScheme[] = ['light', 'dark'];
 
 function ratio(first: string, second: string): number {
-    return contrastRatio(parseColor(first), parseColor(second));
+    return contrastRatio(parseColor(first)!, parseColor(second)!);
 }
 
 function build(seed: ThemeSeed, scheme: ColorScheme, background = DEFAULT_BACKGROUND) {
@@ -96,8 +96,8 @@ describe('buildThemeVariables', () => {
     it('should keep the course colours of a custom theme in shades of its own colour', () => {
         const variables = build(THEME_TEMPLATES[0].seed, 'light');
         const hues = [...Array(SERIES_COUNT).keys()]
-            .map(index => rgbToHsl(parseColor(variables[`--flick-series-${index}`])).h);
-        const accentHue = rgbToHsl(parseColor(variables['--ion-color-primary'])).h;
+            .map(index => rgbToHsl(parseColor(variables[`--flick-series-${index}`])!).h);
+        const accentHue = rgbToHsl(parseColor(variables['--ion-color-primary'])!).h;
         for (const hue of hues) {
             const distance = Math.min(Math.abs(hue - accentHue), 360 - Math.abs(hue - accentHue));
             expect(distance).toBeLessThanOrEqual(SERIES_HUE_DRIFT + 1);

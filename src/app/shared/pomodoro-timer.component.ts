@@ -1,4 +1,4 @@
-import {Component, inject, OnDestroy, OnInit} from '@angular/core';
+import {Component, inject, OnDestroy, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {IonButton} from '@ionic/angular/ion-button';
 import {IonCard} from '@ionic/angular/ion-card';
 import {IonCardContent} from '@ionic/angular/ion-card-content';
@@ -68,6 +68,7 @@ import {Subscription} from 'rxjs';
             color: var(--ion-color-medium-tint);
         }
     `],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [],
 })
 export class PomodoroInfoPopoverComponent {
@@ -336,6 +337,7 @@ export class PomodoroInfoPopoverComponent {
             }
         }
     `],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [
         IonCard,
         IonCardHeader,
@@ -354,7 +356,7 @@ export class PomodoroTimerComponent implements OnInit, OnDestroy {
     private popoverCtrl = inject(PopoverController);
 
     durationFields: DurationField[] = DURATION_FIELDS;
-    currentDurations: PomodoroDurations;
+    currentDurations!: PomodoroDurations;
 
     isCollapsed = true;
 
