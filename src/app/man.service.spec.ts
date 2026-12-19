@@ -567,6 +567,39 @@ describe('ManService', () => {
         });
     });
 
+    describe('getVideoQuiz', () => {
+        const questions = [{prompt: 'Q?', choices: ['A', 'B'], answer: 0, explanation: 'E.'}];
+        beforeEach(() => service.setIdToken(VALID_TOKEN));
+
+        it('asks for the quiz with its model and save time, and keeps the date of the save time', done => {
+            service.getVideoQuiz('7').subscribe(quiz => {
+                expect(quiz).toEqual({questions, model: 'claude-opus-4-7', updatedAt: '2026-12-19'});
+                done();
+            });
+
+            const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
+            expect(req.request.body.query).toContain('quiz_model quiz_updated_at');
+            expect(req.request.body.variables).toEqual({id: '7'});
+            req.flush({data: {video: {quiz: questions, quiz_model: 'claude-opus-4-7', quiz_updated_at: '2026-12-19T10:30:00+07:00'}}});
+        });
+
+        it('keeps a quiz saved before the model was recorded, with no model and no date', done => {
+            service.getVideoQuiz('7').subscribe(quiz => {
+                expect(quiz).toEqual({questions, model: null, updatedAt: null});
+                done();
+            });
+            httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: {quiz: questions, quiz_model: null, quiz_updated_at: null}}});
+        });
+
+        it('returns null for a video without a quiz', done => {
+            service.getVideoQuiz('7').subscribe(quiz => {
+                expect(quiz).toBeNull();
+                done();
+            });
+            httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: {quiz: null, quiz_model: null, quiz_updated_at: null}}});
+        });
+    });
+
     describe('sendEvaluation', () => {
         beforeEach(() => service.setIdToken(VALID_TOKEN));
 

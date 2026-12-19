@@ -10,9 +10,10 @@ import {IonNote} from '@ionic/angular/ion-note';
 import {addIcons} from 'ionicons';
 import {checkmarkCircle, chevronDown, chevronUp, closeCircle} from 'ionicons/icons';
 import {map, startWith, switchMap} from 'rxjs';
-import {ManService, QuizQuestion} from '../../man.service';
+import {ManService, Quiz} from '../../man.service';
 
 const MAX_PICKS = 2;
+const NO_QUIZ: Quiz = {questions: [], model: null, updatedAt: null};
 
 /** Collapsible AI quiz for a lecture; renders nothing when it has none. */
 @Component({
@@ -28,12 +29,13 @@ export class QuizComponent {
     open = linkedSignal({source: this.videoId, computation: () => false});
     /** The choices picked for each question, in order. */
     answers = linkedSignal<number, Record<number, number[]>>({source: this.videoId, computation: () => ({})});
-    quiz = toSignal(
+    protected data = toSignal(
         toObservable(this.videoId).pipe(
-            switchMap(id => this.manService.getVideoQuiz(String(id)).pipe(map(quiz => quiz ?? []), startWith<QuizQuestion[]>([]))),
+            switchMap(id => this.manService.getVideoQuiz(String(id)).pipe(map(quiz => quiz ?? NO_QUIZ), startWith(NO_QUIZ))),
         ),
-        {initialValue: []},
+        {initialValue: NO_QUIZ},
     );
+    quiz = computed(() => this.data().questions);
     /**
      * A wrong first pick asks for another choice; the key is revealed once the
      * question is answered correctly or after the second pick.

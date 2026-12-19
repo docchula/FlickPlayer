@@ -168,17 +168,21 @@ export class ManService {
         return request;
     }
 
-    getVideoQuiz(videoId: string): Observable<QuizQuestion[] | null> {
+    getVideoQuiz(videoId: string): Observable<Quiz | null> {
         if (!this.hasIdToken()) {
             console.error('ManService ID token is not set.');
             return of(null);
         }
-        return this.http.post<{ data?: { video?: { quiz?: QuizQuestion[] | null } | null } }>(
+        return this.http.post<{ data?: { video?: { quiz?: QuizQuestion[] | null, quiz_model?: string | null, quiz_updated_at?: string | null } | null } }>(
             this.getEndpointLocation() + 'graphql',
-            {query: 'query GetVideoQuiz($id: ID!) { video(id: $id) { quiz { prompt choices answer explanation } } }', variables: {id: videoId}},
+            {query: 'query GetVideoQuiz($id: ID!) { video(id: $id) { quiz { prompt choices answer explanation } quiz_model quiz_updated_at } }', variables: {id: videoId}},
             this.httpOptions
         ).pipe(
-            map(response => response?.data?.video?.quiz ?? null),
+            map(response => {
+                const video = response?.data?.video;
+                // The date alone, as "Last updated" in the transcript
+                return video?.quiz ? {questions: video.quiz, model: video.quiz_model ?? null, updatedAt: video.quiz_updated_at?.slice(0, 10) ?? null} : null;
+            }),
             catchError(() => of(null)),
         );
     }
@@ -685,6 +689,14 @@ export interface QuizQuestion {
     choices: string[];
     answer: number;
     explanation: string;
+}
+
+export interface Quiz {
+    questions: QuizQuestion[];
+    /** The AI model that wrote the quiz; null for a quiz saved before it was recorded. */
+    model: string | null;
+    /** The date the quiz was saved, as YYYY-MM-DD; null for a quiz saved before it was recorded. */
+    updatedAt: string | null;
 }
 
 export interface LectureDocInfo {
