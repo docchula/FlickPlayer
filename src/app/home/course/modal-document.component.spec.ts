@@ -179,22 +179,33 @@ describe('ModalDocumentComponent', () => {
         expect(fixture.nativeElement.querySelector('ion-icon[name="expand-outline"]')).toBeNull();
     });
 
-    it('removes timestamp buttons from the printout', async () => {
+    // Chrome and Firefox on iOS print the whole tab whichever frame calls print(), so the printout has to be in the
+    // page itself (#132).
+    it('prints the transcript from the page itself, without timestamp buttons, and cleans up afterwards', async () => {
         fixture.autoDetectChanges();
         TestBed.inject(ApplicationRef).tick();
         await fixture.whenStable();
+        const appTitle = window.document.title;
+        let printed: {title: string, text: string, buttons: number} | undefined;
+        spyOn(window, 'print').and.callFake(() => {
+            const printout = window.document.getElementById('transcript-print')?.shadowRoot;
+            printed = {title: window.document.title, text: printout?.textContent ?? '', buttons: printout?.querySelectorAll('button').length ?? -1};
+        });
 
-        fixture.componentInstance.printPdf();
-        const iframe = window.document.getElementById('__transcript_pdf_frame__') as HTMLIFrameElement | null;
-        const srcdoc = iframe?.srcdoc ?? '';
-        iframe?.remove();
+        await fixture.componentInstance.printPdf();
 
-        const printed = new DOMParser().parseFromString(srcdoc, 'text/html');
-        expect(printed.querySelectorAll('button').length).toBe(0);
-        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('[00:12:34]');
-        expect(printed.querySelector('.markdown-body')?.textContent).not.toContain('12:34');
+        expect(window.print).toHaveBeenCalledTimes(1);
+        expect(printed?.title).toBe('Antibiotics');
+        expect(printed?.text).toContain('Instructor:');
+        expect(printed?.text).toContain('Mitral valve');
+        expect(printed?.text).not.toContain('12:34');
+        expect(printed?.buttons).toBe(0);
         // Live modal DOM keeps its interactive buttons intact
         expect(fixture.nativeElement.querySelectorAll('button.doc-timestamp').length).toBe(3);
+
+        window.dispatchEvent(new Event('afterprint'));
+        expect(window.document.getElementById('transcript-print')).toBeNull();
+        expect(window.document.title).toBe(appTitle);
     });
 });
 
