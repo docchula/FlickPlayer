@@ -1,7 +1,7 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Observable, of, Subject} from 'rxjs';
 import {QuizComponent} from './quiz.component';
-import {ManService, QuizQuestion} from '../../man.service';
+import {ManService, Quiz, QuizQuestion} from '../../man.service';
 
 describe('QuizComponent', () => {
     const quizzes: Record<number, QuizQuestion[] | null> = {
@@ -25,7 +25,12 @@ describe('QuizComponent', () => {
         3: null,
         4: [],
     };
-    let pending: Subject<QuizQuestion[] | null>;
+    // Only video 1 has a model and a date; the quiz of the others was saved before they were recorded
+    const info: Record<number, {model: string | null, updatedAt: string | null}> = {
+        1: {model: 'claude-opus-4-7', updatedAt: '2026-12-19'},
+    };
+    const quizOf = (id: number): Quiz | null => quizzes[id] ? {questions: quizzes[id], ...(info[id] ?? {model: null, updatedAt: null})} : null;
+    let pending: Subject<Quiz | null>;
     let fixture: ComponentFixture<QuizComponent>;
     let el: HTMLElement;
 
@@ -52,7 +57,7 @@ describe('QuizComponent', () => {
         TestBed.configureTestingModule({
             imports: [QuizComponent],
             providers: [
-                {provide: ManService, useValue: {getVideoQuiz: (id: string): Observable<QuizQuestion[] | null> => id === '5' ? pending : of(quizzes[Number(id)])}},
+                {provide: ManService, useValue: {getVideoQuiz: (id: string): Observable<Quiz | null> => id === '5' ? pending : of(quizOf(Number(id)))}},
             ],
         });
         fixture = TestBed.createComponent(QuizComponent);
@@ -92,6 +97,28 @@ describe('QuizComponent', () => {
         toggle();
 
         expect(el.querySelector('.quiz-question')).toBeNull();
+    });
+
+    const provenance = () => el.querySelector('.quiz-provenance')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('says where the quiz comes from, when it was saved and which model wrote it', () => {
+        show(1);
+        toggle();
+
+        expect(provenance()).toBe("Generated from this lecture's AI transcript · Last updated: 2026-12-19 · by claude-opus-4-7");
+    });
+
+    it('leaves out the date and the model of a quiz saved before they were recorded, never guessing them', () => {
+        show(2);
+        toggle();
+
+        expect(provenance()).toBe("Generated from this lecture's AI transcript");
+    });
+
+    it('shows the provenance only while the card is open', () => {
+        show(1);
+
+        expect(provenance()).toBeUndefined();
     });
 
     const questionEl = (i: number) => el.querySelectorAll('.quiz-question')[i];
@@ -198,7 +225,7 @@ describe('QuizComponent', () => {
 
         expect(el.querySelector('ion-card')).toBeNull();
 
-        pending.next(quizzes[2]);
+        pending.next(quizOf(2));
         fixture.detectChanges();
 
         expect(el.querySelector('ion-card-title')?.textContent).toContain('AI Quiz');

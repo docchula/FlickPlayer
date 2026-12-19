@@ -44,6 +44,13 @@
 
 .quiz-disclaimer { border-left-color: var(--ion-color-warning); }
 
+.quiz-provenance {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+}
+
 .quiz-bar {
     display: flex;
     align-items: center;
