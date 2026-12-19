@@ -51,6 +51,12 @@ span.date-divider {
       padding-right: 0.5rem;
     }
 
+    // The transcript fills the column and scrolls inside itself. Clipping the column stops the transcript's
+    // slide-up from overflowing it, which would flash a scrollbar where scrollbars always show (Windows).
+    .document-docked {
+      overflow: hidden;
+    }
+
     .document-docked app-modal-document {
       height: 100%;
     }
