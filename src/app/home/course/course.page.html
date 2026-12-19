@@ -116,11 +116,12 @@
                 </ion-list>
                 }
                 }
+                <!-- Pomodoro Timer Widget -->
+                <app-pomodoro-timer></app-pomodoro-timer>
+                <!-- Last, so the quiz moves nothing in this column when it loads after the page (#127) -->
                 @if (currentVideo?.id && currentVideo.has_document) {
                 <app-quiz [videoId]="currentVideo.id"></app-quiz>
                 }
-                <!-- Pomodoro Timer Widget -->
-                <app-pomodoro-timer></app-pomodoro-timer>
             </ion-col>
             <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''" [class.document-docked]="documentDocked()">
                 @if (documentDocked()) {
