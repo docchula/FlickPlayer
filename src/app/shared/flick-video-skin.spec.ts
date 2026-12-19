@@ -58,4 +58,31 @@ describe('FlickVideoSkinElement zoom-to-slide', () => {
         expect(zoomButton().getAttribute('aria-pressed')).toBe('false');
         expect(tooltipText()).toBe('Zoom to slide');
     });
+
+    it('keeps the whole projector picture inside the 2:1 inline player', () => {
+        skin.style.cssText = 'display: block; width: 600px; aspect-ratio: 2 / 1';
+        const video = document.createElement('video');
+        skin.appendChild(video);
+        zoomButton().click();
+
+        const player = skin.getBoundingClientRect();
+        const frame = video.getBoundingClientRect();
+        // An E-Learning frame is 2:1: the lecturer in the left third, then a 16:9 projector picture over the middle 3/4 of the height.
+        const picture = {
+            left: frame.left + frame.width / 3,
+            right: frame.right,
+            top: frame.top + frame.height / 8,
+            bottom: frame.top + frame.height * 7 / 8,
+        };
+        expect(picture.top).toBeCloseTo(player.top, 0);
+        expect(picture.bottom).toBeCloseTo(player.bottom, 0);
+        expect(picture.left).toBeGreaterThan(player.left);
+        expect((picture.left + picture.right) / 2).toBeCloseTo(player.left + player.width / 2, 0);
+    });
+
+    it('shows the button only on a skin marked slide-zoom', () => {
+        expect(getComputedStyle(zoomButton()).display).toBe('none');
+        skin.toggleAttribute('slide-zoom', true);
+        expect(getComputedStyle(zoomButton()).display).not.toBe('none');
+    });
 });
