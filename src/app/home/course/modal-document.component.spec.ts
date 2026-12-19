@@ -70,6 +70,16 @@ describe('timestamp helpers and Markdown parsing', () => {
     });
 });
 
+// The panel the course page shows beside the video, and the same component as it appears in a modal
+@Component({
+    template: '<app-modal-document [video]="video" [docked]="true" /><app-modal-document [video]="video" />',
+    changeDetection: ChangeDetectionStrategy.Eager,
+    imports: [ModalDocumentComponent],
+})
+class CoursePageStub {
+    video = {id: 1, title: 'Antibiotics', lecturer: 'A'};
+}
+
 describe('ModalDocumentComponent', () => {
     let fixture: ComponentFixture<ModalDocumentComponent>;
     let modalDismiss: jasmine.Spy;
@@ -169,6 +179,17 @@ describe('ModalDocumentComponent', () => {
         fixture.nativeElement.querySelector('ion-icon[name="close-outline"]').closest('ion-button').click();
         expect(closed).toHaveBeenCalledTimes(1);
         expect(modalDismiss).not.toHaveBeenCalled();
+    });
+
+    it('fades in beside the video, where no modal animates it in (#128)', () => {
+        const page = TestBed.createComponent(CoursePageStub);
+        page.detectChanges();
+        const [docked, inModal] = Array.from(page.nativeElement.querySelectorAll('app-modal-document') as NodeListOf<HTMLElement>)
+            .map(el => parseFloat(getComputedStyle(el).opacity));
+
+        expect(docked).toBeLessThan(0.5);
+        // Ionic's modal animates it in there
+        expect(inModal).toBe(1);
     });
 
     it('has no full-screen button in the modal', async () => {
