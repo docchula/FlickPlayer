@@ -18,18 +18,18 @@ import {markedWithMath, renderMath, renderTimestamps} from './markdown-math';
 
 // Matches a leading YAML frontmatter block: `---` ... `---` at the very start of the document.
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
-const PRINT_FRAME_ID = '__transcript_pdf_frame__';
+// The printout's host element; @media print in modal-document.component.scss shows it in place of the app.
+const PRINT_ROOT_ID = 'transcript-print';
 const MATH_CSS_RE = /katex|mjx-|mathjax/i;
 const RELATIVE_URL_RE = /url\((['"]?)(?!data:|https?:|\/\/)([^)'"]+)\1\)/g;
 const HTML_ESCAPE: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
 
-const PRINT_FONTS_LINK =
-    '<link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">';
+const PRINT_FONTS_URL =
+    'https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&family=Noto+Sans+Thai:wght@100..900&display=swap';
 
 const PRINT_STYLES = `
-@page { size: A4; margin: 18mm 15mm; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
-body { font-family: 'Google Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11pt; line-height: 1.65; color: #1f2937; margin: 0; }
+:host { font-family: 'Google Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11pt; line-height: 1.65; color: #1f2937; margin: 0; }
 .ai-disclaimer { font-size: 9pt; color: #4b5563; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; margin-top: 14px; }
 .lecture-meta { border-left: 4px solid #1976d2; padding-left: 12px; margin-bottom: 18px; font-size: 10.5pt; }
 h1 { font-size: 17pt; color: #111827; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin-top: 16px; page-break-after: avoid; }
@@ -143,7 +143,7 @@ export async function confirmAiDisclaimer(alertController: AlertController): Pro
 }
 
 // Copies only KaTeX / MathJax CSS rules (resolving relative font URLs) so math renders cleanly
-// in the print iframe without pulling in Ionic layout or dark-mode styles.
+// in the printout's shadow root without pulling in Ionic layout or dark-mode styles.
 function collectMathStyles(): string {
     const chunks: string[] = [];
     for (const sheet of Array.from(document.styleSheets)) {
@@ -169,41 +169,39 @@ function collectMathStyles(): string {
     return chunks.join('\n');
 }
 
-function printHtml(title: string, bodyHtml: string) {
-    document.getElementById(PRINT_FRAME_ID)?.remove();
+// @font-face rules only take effect in the document, not in a shadow root, so the fonts are linked from the page.
+let printFontsLink: Promise<unknown> | undefined;
+async function loadPrintFonts() {
+    await (printFontsLink ??= new Promise(resolve => document.head.append(
+        Object.assign(document.createElement('link'), {rel: 'stylesheet', href: PRINT_FONTS_URL, onload: resolve, onerror: resolve}),
+    )));
+    await Promise.all([document.fonts.load('1em "Google Sans"'), document.fonts.load('1em "Noto Sans Thai"', 'ก')]);
+}
 
-    const iframe = document.createElement('iframe');
-    iframe.id = PRINT_FRAME_ID;
-    iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+// Prints from the page itself: Chrome and Firefox on iOS print the whole tab, whichever frame calls print(), so a
+// print iframe came out as one page of the app (#132). The shadow root keeps the app's styles out of the printout.
+async function printHtml(title: string, bodyHtml: string) {
+    document.getElementById(PRINT_ROOT_ID)?.remove();
 
-    iframe.onload = async () => {
-        const win = iframe.contentWindow;
-        if (!win) {
-            iframe.remove();
-            return;
-        }
-        await Promise.race([
-            win.document.fonts?.ready,
-            new Promise(resolve => setTimeout(resolve, 1500)),
-        ]).catch(() => undefined);
+    const root = document.createElement('div');
+    root.id = PRINT_ROOT_ID;
+    root.lang = 'th';
+    root.attachShadow({mode: 'open'}).innerHTML = `<style>${collectMathStyles()}\n${PRINT_STYLES}</style>${bodyHtml}`;
+    document.body.appendChild(root);
 
-        win.addEventListener('afterprint', () => iframe.remove(), {once: true});
-        win.focus();
-        win.print();
-    };
+    await Promise.race([
+        loadPrintFonts(),
+        new Promise(resolve => setTimeout(resolve, 1500)),
+    ]).catch(() => undefined);
 
-    iframe.srcdoc = `<!DOCTYPE html>
-        <html lang="th">
-            <head>
-                <meta charset="UTF-8">
-                <title>${escapeHtml(title)}</title>
-                ${PRINT_FONTS_LINK}
-                <style>${collectMathStyles()}\n${PRINT_STYLES}</style>
-            </head>
-        <body>${bodyHtml}</body>
-    </html>`;
-
-    document.body.appendChild(iframe);
+    // Names the job and the saved PDF.
+    const appTitle = document.title;
+    document.title = title;
+    window.addEventListener('afterprint', () => {
+        root.remove();
+        document.title = appTitle;
+    }, {once: true});
+    window.print();
 }
 
 @Component({
@@ -315,7 +313,7 @@ export class ModalDocumentComponent implements OnInit {
             </div>`,
         ].filter(Boolean).join('');
 
-        printHtml(title, bodyHtml);
+        await printHtml(title, bodyHtml);
     }
 
     // Draws the Mermaid blocks with Pele, then scrolls to the requested heading. Diagrams change the height of the

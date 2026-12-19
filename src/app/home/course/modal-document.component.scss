@@ -9,6 +9,33 @@ ion-modal.modal-document {
     --max-height: 100%;
 }
 
+// The printout (see printHtml): shown in place of the app when printing, and only then.
+#transcript-print {
+    display: none;
+}
+
+@page {
+    size: A4;
+    margin: 18mm 15mm;
+}
+
+@media print {
+    // Ionic fixes the body to the viewport, which would cut the printout to one page, and paints it in the theme's
+    // background colour, which "Background graphics" would print.
+    body:has(> #transcript-print) {
+        position: static;
+        background: none;
+    }
+
+    body:has(> #transcript-print) > :not(#transcript-print) {
+        display: none;
+    }
+
+    #transcript-print {
+        display: block;
+    }
+}
+
 ion-header ion-toolbar ion-title.ios {
   position: relative !important;
 }
