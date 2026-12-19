@@ -22,7 +22,7 @@
                     [defaultPlaybackRates]="playbackRates"
                     [hidden]="currentVideo && currentVideo.sources.length === 0"
                     (contextmenu)="preventMouseEvent($event)">
-                    <flick-video-skin #videoSkin class="html-video-skin"></flick-video-skin>
+                    <flick-video-skin #videoSkin class="html-video-skin" [attr.slide-zoom]="isRemote ? '' : null"></flick-video-skin>
                 </video-player>
                 @if (progressTimedOut) {
                 <ion-card color="danger">

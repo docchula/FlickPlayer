@@ -70,6 +70,7 @@ export class ManService {
             map(result => result?.course ? {
                 category: result.course.category,
                 name: result.course.name,
+                isRemote: result.course.is_remote,
                 key: result.streamKey,
                 lectures: toCourseMembers(result.course.videos),
             } : null),
@@ -417,7 +418,7 @@ export class ManService {
 }
 
 export const ManServiceStub: Partial<ManService> = {
-    getVideosInCourse: () => of({lectures: {}, key: '', category: '', name: ''}),
+    getVideosInCourse: () => of({lectures: {}, key: '', category: '', name: '', isRemote: false}),
     getVideoList: () => of({years: {}, last_fetched_at: '', last_played: null}),
     getPlayStats: () => of(null),
     setIdToken: () => {},
@@ -447,7 +448,7 @@ const PLAY_STATS_QUERY = `query PlayStats {
 
 const COURSE_QUERY = `query Course($id: ID!) {
     course(id: $id) {
-        id category name
+        id category name is_remote
         videos {
             id title lecturer record_date duration thumbnail thumbnail_track has_document
             sources { server path src type }
@@ -504,6 +505,7 @@ interface CourseQueryData {
         id: string,
         category: string,
         name: string,
+        is_remote: boolean,
         videos: {
             id: string,
             title: string,
