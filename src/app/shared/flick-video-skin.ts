@@ -118,7 +118,26 @@ const ZOOM_LOCK_ITEM = `
 <media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
 </media-menu-checkbox-item>`;
 
+// Holding the video to speed it up stays off until a student turns it on, so a long press can't speed it up by accident.
+const HOLD_SPEED_ITEM = `
+<media-menu-checkbox-item id="flick-hold-speed" class="media-menu-trigger-item flick-hold-speed">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="media-menu-trigger-item-icon" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
+<span>Hold for 2× speed</span>
+<media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
+</media-menu-checkbox-item>`;
+
 const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
+const HOLD_STYLES = `
+:host([data-hold-enabled]) .media-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.flick-hold-speed[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
+:host([data-hold-speed]) .media-container::before {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
+  padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .72); color: #fff; font: 600 13px/1.2 inherit;
+}
+:host([data-hold-speed="2"]) .media-container::before { content: "2×"; }
+:host([data-hold-speed="3"]) .media-container::before { content: "3×"; }
+`;
+
 /*
  * An E-Learning frame is 2:1. The lecturer fills the left third, and the 16:9 projector picture spans the rest of the
  * width and the middle 3/4 of the height. Zoom to slide centres that picture (see #fitSlide): the 2:1 inline player fits
@@ -140,17 +159,22 @@ function createTemplate(): HTMLTemplateElement {
     const lock = document.createElement('template');
     lock.innerHTML = ZOOM_LOCK_ITEM;
     template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(lock.content);
+    const holdItem = document.createElement('template');
+    holdItem.innerHTML = HOLD_SPEED_ITEM;
+    template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(holdItem.content);
     return template;
 }
 
 let playbackRateSheet: CSSStyleSheet | undefined;
 
-interface ControlsStore {
-    state: { toggleControls?: (forceShow?: boolean) => boolean };
+interface SkinStore {
+    state: { paused?: boolean; playbackRate?: number; setPlaybackRate?: (r: number) => void; toggleControls?: (f?: boolean) => boolean };
 }
+type HoldState = { phase: 'idle' } | { phase: 'pending'; timer: number; abort: AbortController } | { phase: 'active'; previousRate: number; abort: AbortController };
 
 export class FlickVideoSkinElement extends VideoSkinElement {
     static override template = createTemplate();
+    #hold: HoldState = {phase: 'idle'};
     #panzoom: PanzoomObject | null = null;
     #zoomAbort: AbortController | null = null;
     #zoomLocked = true;
@@ -161,7 +185,7 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         super();
         if (!playbackRateSheet) {
             playbackRateSheet = new CSSStyleSheet();
-            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + ZOOM_SLIDE_STYLES);
+            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + ZOOM_SLIDE_STYLES + HOLD_STYLES);
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
         this.shadowRoot!.getElementById('flick-zoom-slide-trigger')!.addEventListener('click', () => {
@@ -179,6 +203,11 @@ export class FlickVideoSkinElement extends VideoSkinElement {
             this.#zoomLocked = (event as CustomEvent<{checked: boolean}>).detail.checked;
             this.#syncZoomState();
         });
+        this.shadowRoot!.getElementById('flick-hold-speed')!.addEventListener('checked-change', (event) => {
+            const enabled = (event as CustomEvent<{checked: boolean}>).detail.checked;
+            this.toggleAttribute('data-hold-enabled', enabled);
+            if (!enabled) this.#endHold();
+        });
         this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#attachZoom());
         // Entering or leaving full screen changes how far Zoom to slide zooms in
         new MutationObserver(() => this.#fitSlide())
@@ -194,14 +223,14 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         // root in the capture phase runs before the skin's own container listeners and gestures.
         let revealing = false;
         this.shadowRoot!.addEventListener('pointerdown', (event: Event) => {
-            revealing = (event as PointerEvent).pointerType === 'touch' && this.#isPausedIdle() && this.#showControls();
-            if (revealing) {
-                event.stopPropagation();
-            }
+            const pointer = event as PointerEvent;
+            revealing = pointer.pointerType === 'touch' && this.#isPausedIdle() && this.#showControls();
+            if (revealing) event.stopPropagation();
+            else this.#startHold(pointer);
         }, {capture: true});
         // A pause that comes without user activity (e.g. from the app) should still show the controls for a moment.
         // 'pause' does not bubble, but the capture phase reaches this ancestor of the media element.
-        this.addEventListener('pause', () => this.#showControls(), {capture: true});
+        this.addEventListener('pause', () => { this.#endHold(); this.#showControls(); }, {capture: true});
         for (const type of ['pointerup', 'pointercancel'] as const) {
             this.shadowRoot!.addEventListener(type, (event) => {
                 if (revealing && (event as PointerEvent).pointerType === 'touch') {
@@ -218,6 +247,7 @@ export class FlickVideoSkinElement extends VideoSkinElement {
     }
 
     override disconnectedCallback() {
+        this.#endHold();
         this.detachZoom();
         super.disconnectedCallback();
     }
@@ -302,8 +332,42 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         return !!this.shadowRoot!.querySelector(PAUSED_IDLE);
     }
 
+    #store(): SkinStore | undefined { return (this.closest('video-player') as (Element & { store?: SkinStore }) | null)?.store; }
+
+    #startHold(event: PointerEvent) {
+        if (!this.hasAttribute('data-hold-enabled') || this.#hold.phase !== 'idle' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
+        const store = this.#store();
+        if (store?.state.paused !== false || typeof store.state.setPlaybackRate !== 'function') return;
+        const abort = new AbortController();
+        window.addEventListener('pointermove', (e) => {
+            if (this.#hold.phase === 'pending' && e.pointerId === event.pointerId && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 10) this.#endHold();
+        }, {signal: abort.signal});
+        for (const type of ['pointerup', 'pointercancel', 'blur'] as const) {
+            window.addEventListener(type, (e) => { if (!(e instanceof PointerEvent) || e.pointerId === event.pointerId) this.#endHold(); }, {signal: abort.signal});
+        }
+        const timer = window.setTimeout(() => {
+            const current = this.#store();
+            if (this.#hold.phase !== 'pending' || current?.state.paused !== false) { this.#endHold(); return; }
+            const previousRate = current.state.playbackRate ?? 1;
+            const holdRate = previousRate >= 2 ? 3 : 2;
+            current.state.setPlaybackRate?.(holdRate);
+            this.setAttribute('data-hold-speed', String(holdRate));
+            this.#hold = {phase: 'active', previousRate, abort};
+        }, 500);
+        this.#hold = {phase: 'pending', timer, abort};
+    }
+
+    #endHold() {
+        if (this.#hold.phase === 'idle') return;
+        this.#hold.abort.abort();
+        if (this.#hold.phase === 'pending') window.clearTimeout(this.#hold.timer);
+        else { this.#store()?.state.setPlaybackRate?.(this.#hold.previousRate); this.removeAttribute('data-hold-speed'); }
+        this.#hold = {phase: 'idle'};
+    }
+
     #showControls(): boolean {
-        const store = (this.closest('video-player') as (Element & { store?: ControlsStore }) | null)?.store;
+        const store = this.#store();
         if (typeof store?.state.toggleControls !== 'function') {
             return false;
         }
