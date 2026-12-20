@@ -138,6 +138,8 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     documentDocked = signal(false);
     year: string | null = null;
     course: string | null = null;
+    /** From MDCU E-Learning, whose videos share the frame layout that Zoom to slide crops */
+    isRemote = false;
     courseId: string | null = null;
     videoIdFromSearch: string | null = null;
     private seekTimeFromSearch: number | null = null;
@@ -208,6 +210,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
                         }
                         this.year = courseData.category;
                         this.course = courseData.name;
+                        this.isRemote = courseData.isRemote;
                         this.titleService.setTitle(`${courseData.name} | ${this.originalTitle}`);
                         const videos = this.mergeVideoInfo(courseData.lectures, history?.records ?? {}, history?.evaluations ?? {});
                         this.canSortByDate = videos.filter(v => v.date).length > 1;
