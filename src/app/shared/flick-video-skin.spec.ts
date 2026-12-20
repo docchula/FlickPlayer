@@ -41,7 +41,8 @@ describe('FlickVideoSkinElement hold-for-speed', () => {
 
     it('is off by default: a 500 ms hold leaves the speed alone and shows no badge', () => {
         expect(holdSwitch().getAttribute('aria-checked')).toBe('false');
-        expect(getComputedStyle(videoSurface()).userSelect).not.toBe('none');
+        // Panzoom (#122) already makes the player unselectable for any <video>, so check the switch's own attribute
+        expect(skin.hasAttribute('data-hold-enabled')).toBeFalse();
 
         videoSurface().dispatchEvent(pointer('pointerdown'));
         jasmine.clock().tick(600);
@@ -61,7 +62,7 @@ describe('FlickVideoSkinElement hold-for-speed', () => {
         turnOn();
         await Promise.resolve();
         expect(holdSwitch().getAttribute('aria-checked')).toBe('true');
-        expect(getComputedStyle(videoSurface()).userSelect).toBe('none');
+        expect(skin.hasAttribute('data-hold-enabled')).toBeTrue();
         videoSurface().dispatchEvent(pointer('pointerdown'));
         jasmine.clock().tick(500);
         expect(video.playbackRate).toBe(2);
@@ -87,7 +88,7 @@ describe('FlickVideoSkinElement hold-for-speed', () => {
         jasmine.clock().tick(600);
         expect(video.playbackRate).toBe(1.25);
         expect(badge()).not.toContain('×');
-        expect(getComputedStyle(videoSurface()).userSelect).not.toBe('none');
+        expect(skin.hasAttribute('data-hold-enabled')).toBeFalse();
     });
 
     it('holds at 2x after 500 ms while playing and restores exact speed on release anywhere', () => {
