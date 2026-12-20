@@ -1,3 +1,4 @@
+import {signal} from '@angular/core';
 import {BehaviorSubject, Subject} from 'rxjs';
 import {CoursePage} from './course.page';
 import {CourseMembers, EvaluationRecord, Lecture} from '../../man.service';
@@ -59,7 +60,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: 150, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: 150, played_at: null});
         expect(result[0].is_evaluated).toBe(true);
     });
 
@@ -74,7 +75,7 @@ describe('CoursePage.mergeVideoInfo', () => {
 
         const result = CoursePage.prototype.mergeVideoInfo.call(ctx, videos, {}, evaluations);
 
-        expect(result[0].history).toEqual({end_time: null, played_at: null});
+        expect<unknown>(result[0].history).toEqual({end_time: null, played_at: null});
     });
 
     it('is null when there is no play history at all', () => {
@@ -206,7 +207,7 @@ describe('CoursePage.detachMedia and attachMedia', () => {
             videoSkinElement: {nativeElement: document.createElement('div')},
             videoPlayerElement: {nativeElement: document.createElement('div')},
             seekThumbnails: null,
-            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: null, video_id: 1}},
+            currentVideo: {id: 1, duration: 100, history: {end_time: 40, played_at: '', video_id: 1}},
             expectVideoTimeJump: true,
             isEvaluated: false,
             createMedia: proto.createMedia,
@@ -310,6 +311,26 @@ describe('CoursePage.detachMedia and attachMedia', () => {
         expect(ctx.expectVideoTimeJump).toBeFalse();
     });
 
+    it('seeks to pendingSeekTime once on loadedmetadata instead of history.end_time', async () => {
+        const ctx = Object.assign(createMediaContext(), {pendingSeekTime: 754 as number | null});
+        await ctx.attachMedia([{type: 'video/mp4', src: 'https://example.com/a.mp4', server: null}]);
+
+        let seekedTime = 0;
+        Object.defineProperty(ctx.media!, 'currentTime', {
+            get: () => seekedTime,
+            set: (v: number) => {
+                seekedTime = v;
+            },
+            configurable: true,
+        });
+
+        ctx.media!.dispatchEvent(new Event('loadedmetadata'));
+
+        expect(seekedTime).toBe(754);
+        expect(ctx.pendingSeekTime).toBeNull();
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+    });
+
     it('adds a seek thumbnails track to the player store for an nginx-vod source, and removes it on detach', async () => {
         const ctx = createMediaContext();
         const remove = jasmine.createSpy('remove');
@@ -393,5 +414,172 @@ describe('CoursePage.preventMouseEvent', () => {
         CoursePage.prototype.preventMouseEvent.call(ctx, event);
 
         expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+});
+
+describe('CoursePage.openDocumentModal', () => {
+    beforeEach(() => {
+        localStorage.setItem('aiDocDisclaimerAcceptedAt', String(Date.now()));
+    });
+
+    afterEach(() => {
+        localStorage.removeItem('aiDocDisclaimerAcceptedAt');
+    });
+
+    it('seeks and plays media when the document modal dismisses with role seek', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 0, readyState: 1, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'seek', data: {seconds: 754}}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+            seekVideo: CoursePage.prototype.seekVideo,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+        expect(media.currentTime).toBe(754);
+        expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it('seeks to 0 seconds and records pendingSeekTime when metadata is not yet loaded', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 50, readyState: 0, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'seek', data: {seconds: 0}}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+            seekVideo: CoursePage.prototype.seekVideo,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(ctx.expectVideoTimeJump).toBeFalse();
+        expect(ctx.pendingSeekTime).toBe(0);
+        expect(media.currentTime).toBe(0);
+        expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not seek media when the document modal is cancelled', async () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const media = {currentTime: 12, readyState: 1, play};
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'cancel', data: null}),
+        };
+        const ctx = {
+            alertController: {},
+            modalCtrl: {create: jasmine.createSpy('create').and.resolveTo(modal)},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            expectVideoTimeJump: true,
+            pendingSeekTime: null as number | null,
+            media,
+            seekVideo: CoursePage.prototype.seekVideo,
+        };
+
+        await CoursePage.prototype.openDocumentModal.call(ctx);
+
+        expect(media.currentTime).toBe(12);
+        expect(play).not.toHaveBeenCalled();
+    });
+
+    it('opens at the given heading, for full screen from beside the video', async () => {
+        const modal = {
+            present: jasmine.createSpy('present').and.resolveTo(),
+            onDidDismiss: jasmine.createSpy('onDidDismiss').and.resolveTo({role: 'cancel', data: null}),
+        };
+        const create = jasmine.createSpy('create').and.resolveTo(modal);
+        const ctx = {modalCtrl: {create}, currentVideo: lecture({id: 1, title: 'Antibiotics'})};
+
+        await CoursePage.prototype.openDocumentModal.call(ctx, 'Penicillin');
+
+        expect(create.calls.mostRecent().args[0].componentProps).toEqual({video: ctx.currentVideo, headingPath: 'Penicillin'});
+    });
+});
+
+describe('CoursePage.openDocument', () => {
+    function context() {
+        return {
+            alertController: {},
+            analytics: {},
+            consentService: {current: 'unset'},
+            currentVideo: lecture({id: 1, title: 'Antibiotics'}),
+            documentDocked: signal(false),
+            openDocumentModal: jasmine.createSpy('openDocumentModal').and.resolveTo(),
+        };
+    }
+
+    beforeEach(() => {
+        localStorage.setItem('aiDocDisclaimerAcceptedAt', String(Date.now()));
+    });
+
+    afterEach(() => {
+        localStorage.removeItem('aiDocDisclaimerAcceptedAt');
+    });
+
+    it('shows the transcript beside the video when the columns sit side by side', async () => {
+        spyOn(window, 'matchMedia').and.returnValue({matches: true} as MediaQueryList);
+        const ctx = context();
+
+        await CoursePage.prototype.openDocument.call(ctx);
+
+        expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 992px)');
+        expect(ctx.documentDocked()).toBeTrue();
+        expect(ctx.openDocumentModal).not.toHaveBeenCalled();
+    });
+
+    it('opens the full-screen modal on smaller screens', async () => {
+        spyOn(window, 'matchMedia').and.returnValue({matches: false} as MediaQueryList);
+        const ctx = context();
+
+        await CoursePage.prototype.openDocument.call(ctx);
+
+        expect(ctx.documentDocked()).toBeFalse();
+        expect(ctx.openDocumentModal).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CoursePage.seekVideo', () => {
+    it('seeks and plays without closing the transcript beside the video', () => {
+        const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+        const ctx = {documentDocked: signal(true), expectVideoTimeJump: true, pendingSeekTime: null, media: {currentTime: 0, readyState: 1, play}};
+
+        CoursePage.prototype.seekVideo.call(ctx, 754);
+
+        expect(ctx.media.currentTime).toBe(754);
+        expect(play).toHaveBeenCalledTimes(1);
+        expect(ctx.documentDocked()).toBeTrue();
+    });
+});
+
+describe('CoursePage.viewVideo', () => {
+    it('closes the transcript beside the video when another lecture starts', () => {
+        const ctx = {documentDocked: signal(true), attachMedia: jasmine.createSpy('attachMedia').and.resolveTo()};
+
+        CoursePage.prototype.viewVideo.call(ctx, lecture({id: 2}));
+
+        expect(ctx.documentDocked()).toBeFalse();
+        expect(ctx.attachMedia).toHaveBeenCalled();
     });
 });

@@ -1,5 +1,5 @@
 <ion-button fill="clear" [id]="triggerId" aria-label="Change appearance">
-    <ion-icon slot="icon-only" [name]="(themeService.modeOption$ | async)?.icon"></ion-icon>
+    <ion-icon slot="icon-only" [name]="$safeNavigationMigration((themeService.modeOption$ | async)?.icon)"></ion-icon>
 </ion-button>
 
 <ion-popover [trigger]="triggerId" [dismissOnSelect]="true" side="bottom" alignment="end">

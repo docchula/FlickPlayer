@@ -102,4 +102,50 @@ describe('FlickVideoSkinElement panzoom', () => {
         expect(zoomButton().getAttribute('aria-pressed')).toBe('false');
         expect(second.style.touchAction).toBe('pan-y');
     });
+
+    it('keeps the whole projector picture inside the 2:1 inline player', async () => {
+        skin.style.cssText = 'display: block; width: 600px; aspect-ratio: 2 / 1';
+        const video = document.createElement('video');
+        skin.appendChild(video);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        zoomButton().click();
+        // Panzoom applies its transform in the next animation frame
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        expect(video.hasAttribute('data-zoom-slide')).toBeTrue();
+
+        const player = skin.getBoundingClientRect();
+        const frame = video.getBoundingClientRect();
+        // An E-Learning frame is 2:1: the lecturer in the left third, then a 16:9 projector picture over the middle 3/4 of the height.
+        const picture = {
+            left: frame.left + frame.width / 3,
+            right: frame.right,
+            top: frame.top + frame.height / 8,
+            bottom: frame.top + frame.height * 7 / 8,
+        };
+        expect(picture.top).toBeCloseTo(player.top, 0);
+        expect(picture.bottom).toBeCloseTo(player.bottom, 0);
+        expect(picture.left).toBeGreaterThan(player.left);
+        expect((picture.left + picture.right) / 2).toBeCloseTo(player.left + player.width / 2, 0);
+    });
+
+    it('ends the Zoom to slide framing when a free zoom takes over', async () => {
+        const video = document.createElement('video');
+        skin.appendChild(video);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        zoomLock().click();
+        zoomButton().click();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        expect(video.hasAttribute('data-zoom-slide')).toBeTrue();
+
+        video.dispatchEvent(new WheelEvent('wheel', {deltaY: -120, ctrlKey: true, cancelable: true, bubbles: true}));
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        expect(video.hasAttribute('data-zoom-slide')).toBeFalse();
+        expect(zoomButton().getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('shows the button only on a skin marked slide-zoom', () => {
+        expect(getComputedStyle(zoomButton()).display).toBe('none');
+        skin.toggleAttribute('slide-zoom', true);
+        expect(getComputedStyle(zoomButton()).display).not.toBe('none');
+    });
 });

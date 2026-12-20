@@ -119,7 +119,15 @@ const ZOOM_LOCK_ITEM = `
 </media-menu-checkbox-item>`;
 
 const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
+/*
+ * An E-Learning frame is 2:1. The lecturer fills the left third, and the 16:9 projector picture spans the rest of the
+ * width and the middle 3/4 of the height. Zoom to slide centres that picture (see #fitSlide): the 2:1 inline player fits
+ * it by height (4/3), a full screen no wider than 16:9 fits it by width (3/2). The clip hides the strip of the lecturer
+ * the 4/3 zoom leaves, until a free zoom or drag takes over.
+ */
 const ZOOM_SLIDE_STYLES = `
+:host(:not([slide-zoom])) .video-controls-zoom-slide-button { display: none; }
+.media-container > slot::slotted([data-zoom-slide]) { clip-path: inset(0 0 0 calc(100% / 3)); }
 .video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
 .flick-zoom-lock[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
 `;
@@ -146,6 +154,8 @@ export class FlickVideoSkinElement extends VideoSkinElement {
     #panzoom: PanzoomObject | null = null;
     #zoomAbort: AbortController | null = null;
     #zoomLocked = true;
+    /** Zoom to slide is on, so the media is framed on the projector picture (and kept so as the player resizes) */
+    #slideZoomed = false;
 
     constructor() {
         super();
@@ -157,8 +167,12 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         this.shadowRoot!.getElementById('flick-zoom-slide-trigger')!.addEventListener('click', () => {
             const media = this.#mediaElement();
             if (!this.#panzoom || !media) return;
-            if (this.#panzoom.getScale() > 1) this.#panzoom.reset({animate: false, contain: undefined});
-            else this.#panzoom.zoom(1.5, {animate: false, force: true, focal: {x: 0.75 * media.clientWidth, y: 0}});
+            if (this.#panzoom.getScale() > 1) {
+                this.#panzoom.reset({animate: false, contain: undefined});
+            } else {
+                this.#slideZoomed = true;
+                this.#fitSlide();
+            }
             this.#syncZoomState();
         });
         this.shadowRoot!.getElementById('flick-zoom-lock')!.addEventListener('checked-change', (event) => {
@@ -166,6 +180,9 @@ export class FlickVideoSkinElement extends VideoSkinElement {
             this.#syncZoomState();
         });
         this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#attachZoom());
+        // Entering or leaving full screen changes how far Zoom to slide zooms in
+        new MutationObserver(() => this.#fitSlide())
+            .observe(this.shadowRoot!, {subtree: true, attributeFilter: ['data-fullscreen']});
         this.addEventListener('wheel', (event) => {
             if (!this.#panzoom || this.#zoomLocked || !(event.ctrlKey || event.metaKey)) return;
             if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
@@ -212,6 +229,7 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         this.#panzoom?.resetStyle();
         this.#panzoom?.destroy();
         this.#panzoom = null;
+        this.#endSlideZoom();
         if (media) media.style.transform = '';
         this.#syncZoomState();
     }
@@ -231,10 +249,35 @@ export class FlickVideoSkinElement extends VideoSkinElement {
                 if ((event as PointerEvent).pointerType === 'mouse' && (this.#panzoom?.getScale() ?? 1) > 1) event.preventDefault();
             },
         });
-        for (const type of ['panzoomzoom', 'panzoomreset'] as const) {
-            media.addEventListener(type, () => this.#syncZoomState(), {signal: this.#zoomAbort.signal});
+        const signal = this.#zoomAbort.signal;
+        for (const type of ['panzoomzoom', 'panzoompan', 'panzoomreset'] as const) {
+            media.addEventListener(type, (event) => {
+                // A pinch, Ctrl/⌘ + wheel or drag (anything with an originalEvent) or a reset ends Zoom to slide
+                if (type === 'panzoomreset' || (event as CustomEvent<{originalEvent?: Event}>).detail?.originalEvent) {
+                    this.#endSlideZoom();
+                }
+                this.#syncZoomState();
+            }, {signal});
         }
+        window.addEventListener('resize', () => this.#fitSlide(), {signal});
         this.#syncZoomState();
+    }
+
+    /** Frames the projector picture of an E-Learning video, as described above ZOOM_SLIDE_STYLES */
+    #fitSlide() {
+        const media = this.#mediaElement() as HTMLElement | null;
+        if (!this.#slideZoomed || !this.#panzoom || !media) return;
+        const fullScreen = !!this.shadowRoot!.querySelector('.media-fullscreen-button[data-fullscreen]');
+        const scale = fullScreen && matchMedia('(max-aspect-ratio: 16/9)').matches ? 1.5 : 4 / 3;
+        this.#panzoom.zoom(scale, {animate: false, force: true});
+        // Panzoom applies scale(s) translate(x), so this moves the picture's centre (2/3 across) to the middle
+        this.#panzoom.pan(-media.offsetWidth / 6, 0, {animate: false, force: true, contain: undefined});
+        media.toggleAttribute('data-zoom-slide', true);
+    }
+
+    #endSlideZoom() {
+        this.#slideZoomed = false;
+        this.#mediaElement()?.removeAttribute('data-zoom-slide');
     }
 
     #syncZoomState() {

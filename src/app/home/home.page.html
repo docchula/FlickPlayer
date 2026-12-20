@@ -137,7 +137,7 @@
                     <ion-card-content>
                         <ion-item button="true" detail="true" (click)="goToLastVideo(response.last_played.video)">
                             <ion-label>
-                                <h2>{{ response.last_played.video.course.name }}</h2>
+                                <h2>{{ response.last_played.video.course?.name }}</h2>
                             </ion-label>
                         </ion-item>
                     </ion-card-content>

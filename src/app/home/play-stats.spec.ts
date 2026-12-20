@@ -116,8 +116,8 @@ describe('play-stats', () => {
             ];
             const rows = buildRecentGrid(stats({recent_hours}), 600);
 
-            expect(rows[5].cells[14].level).toBe(4);
-            expect(rows[5].cells[15].level).toBe(1);
+            expect(rows[5].cells[14]!.level).toBe(4);
+            expect(rows[5].cells[15]!.level).toBe(1);
         });
 
         it('fills cells from the hourly data', () => {
@@ -125,11 +125,11 @@ describe('play-stats', () => {
                 recent_hours: [{date: '2026-10-09', hour: 14, sessions: 2, video_seconds: 3000, actual_seconds: 1800}],
             }));
 
-            const cell = rows[5].cells[14];
+            const cell = rows[5].cells[14]!;
             expect(cell.sessions).toBe(2);
             expect(cell.video_seconds).toBe(3000);
             expect(cell.level).toBe(3);
-            expect(rows[5].cells[13].level).toBe(0);
+            expect(rows[5].cells[13]!.level).toBe(0);
         });
     });
 
@@ -139,9 +139,9 @@ describe('play-stats', () => {
 
             // 2025-10-11 is a Saturday, so the first column only holds that day
             expect(columns[0].days.slice(0, 6).every(d => d === null)).toBeTrue();
-            expect(columns[0].days[6].date).toBe('2025-10-11');
+            expect(columns[0].days[6]!.date).toBe('2025-10-11');
             // 2026-10-10 is a Saturday, so the last column is full
-            expect(columns[columns.length - 1].days[6].date).toBe('2026-10-10');
+            expect(columns[columns.length - 1].days[6]!.date).toBe('2026-10-10');
             expect(columns.every(c => c.days.length === 7)).toBeTrue();
         });
 
@@ -150,7 +150,7 @@ describe('play-stats', () => {
                 days: [{date: '2026-10-10', sessions: 1, video_seconds: 600, actual_seconds: 300}],
             }), 600);
 
-            expect(columns[columns.length - 1].days[6].level).toBe(2);
+            expect(columns[columns.length - 1].days[6]!.level).toBe(2);
         });
 
         it('fills days from the daily data', () => {
@@ -158,7 +158,7 @@ describe('play-stats', () => {
                 days: [{date: '2026-10-10', sessions: 3, video_seconds: 9000, actual_seconds: 7200}],
             }));
 
-            const last = columns[columns.length - 1].days[6];
+            const last = columns[columns.length - 1].days[6]!;
             expect(last.sessions).toBe(3);
             expect(last.level).toBe(4);
         });
@@ -182,14 +182,14 @@ describe('play-stats', () => {
             const columns = buildYearGrid(stats(), undefined, '2026-10-04');
 
             expect(columns.length).toBe(1);
-            expect(columns[0].days[0].date).toBe('2026-10-04');
+            expect(columns[0].days[0]!.date).toBe('2026-10-04');
         });
 
         it('does not depend on the timezone of the device', () => {
             const columns = buildYearGrid(stats({from: '2026-10-04', to: '2026-10-10'}));
 
             expect(columns.length).toBe(1);
-            expect(columns[0].days.map(d => d.date)).toEqual([
+            expect(columns[0].days.map(d => d!.date)).toEqual([
                 '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10',
             ]);
         });
