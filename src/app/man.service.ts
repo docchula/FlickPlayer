@@ -1,7 +1,7 @@
 import {inject, Injectable} from '@angular/core';
 import {HttpClient, HttpHeaders} from '@angular/common/http';
 import {combineLatestWith, Observable, of, startWith, takeUntil, timer} from 'rxjs';
-import {catchError, map, shareReplay, switchMap, take, timeout} from 'rxjs/operators';
+import {catchError, map, shareReplay, switchMap, take, tap, timeout} from 'rxjs/operators';
 import {PlayHistory, PlayHistoryValue, PlayTrackerService} from './play-tracker.service';
 import {AuthService} from './auth.service';
 
@@ -14,6 +14,8 @@ export class ManService {
     private playTracker = inject(PlayTrackerService);
 
     private videoList?: Observable<CourseListResponse | null>;
+    // Video documents by video ID, so reopening a transcript does not call the API again.
+    private videoDocuments = new Map<string, Observable<LectureDocInfo | null>>();
     private endpoint = ['https://flick-man-app.docchula.com/', 'https://flick-man-cdn.docchula.com/'];
     private originalEndpoint = ['https://flick-man-cdn.docchula.com/'];
     private httpOptions = {
@@ -68,6 +70,7 @@ export class ManService {
             map(result => result?.course ? {
                 category: result.course.category,
                 name: result.course.name,
+                isRemote: result.course.is_remote,
                 key: result.streamKey,
                 lectures: toCourseMembers(result.course.videos),
             } : null),
@@ -135,11 +138,50 @@ export class ManService {
             console.error('ManService ID token is not set.');
             return of(null);
         }
-        return this.http.post<{ data: { video: LectureDocInfo | null } }>(
+        const cached = this.videoDocuments.get(videoId);
+        if (cached) {
+            return cached;
+        }
+        // Only a response with a document stays cached. An error, or a response without a document
+        // (such as a GraphQL error reported with HTTP 200), is dropped so the next call tries again.
+        const forget = () => {
+            if (this.videoDocuments.get(videoId) === request) {
+                this.videoDocuments.delete(videoId);
+            }
+        };
+        const request: Observable<LectureDocInfo | null> = this.http.post<{ data: { video: LectureDocInfo | null } }>(
             this.getEndpointLocation() + 'graphql',
             body,
             this.httpOptions
-        ).pipe(map(response => response?.data?.video ?? null));
+        ).pipe(
+            map(response => response?.data?.video ?? null),
+            tap({
+                next: video => {
+                    if (!video?.document) {
+                        forget();
+                    }
+                },
+                error: forget,
+            }),
+            shareReplay(1),
+        );
+        this.videoDocuments.set(videoId, request);
+        return request;
+    }
+
+    getVideoQuiz(videoId: string): Observable<QuizQuestion[] | null> {
+        if (!this.hasIdToken()) {
+            console.error('ManService ID token is not set.');
+            return of(null);
+        }
+        return this.http.post<{ data?: { video?: { quiz?: QuizQuestion[] | null } | null } }>(
+            this.getEndpointLocation() + 'graphql',
+            {query: 'query GetVideoQuiz($id: ID!) { video(id: $id) { quiz { prompt choices answer explanation } } }', variables: {id: videoId}},
+            this.httpOptions
+        ).pipe(
+            map(response => response?.data?.video?.quiz ?? null),
+            catchError(() => of(null)),
+        );
     }
 
     getPlayRecord(year: string | null, course: string | null, courseId: string | null, stopPolling: Observable<boolean>): Observable<{
@@ -376,7 +418,7 @@ export class ManService {
 }
 
 export const ManServiceStub: Partial<ManService> = {
-    getVideosInCourse: () => of({lectures: {}, key: '', category: '', name: ''}),
+    getVideosInCourse: () => of({lectures: {}, key: '', category: '', name: '', isRemote: false}),
     getVideoList: () => of({years: {}, last_fetched_at: '', last_played: null}),
     getPlayStats: () => of(null),
     setIdToken: () => {},
@@ -406,7 +448,7 @@ const PLAY_STATS_QUERY = `query PlayStats {
 
 const COURSE_QUERY = `query Course($id: ID!) {
     course(id: $id) {
-        id category name
+        id category name is_remote
         videos {
             id title lecturer record_date duration thumbnail thumbnail_track has_document
             sources { server path src type }
@@ -463,6 +505,7 @@ interface CourseQueryData {
         id: string,
         category: string,
         name: string,
+        is_remote: boolean,
         videos: {
             id: string,
             title: string,
@@ -637,6 +680,13 @@ export interface Lecture {
         name: string;
         category: string | null;
     };
+}
+
+export interface QuizQuestion {
+    prompt: string;
+    choices: string[];
+    answer: number;
+    explanation: string;
 }
 
 export interface LectureDocInfo {

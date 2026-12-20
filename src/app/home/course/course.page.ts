@@ -1,10 +1,11 @@
-import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy} from '@angular/core';
+import {AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, fromEvent, merge, Observable, pairwise, startWith, Subject, takeUntil, throttleTime} from 'rxjs';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CourseMembers, EvaluationRecord, Lecture, ManService} from '../../man.service';
 import {first, map, switchMap} from 'rxjs/operators';
 import '@videojs/html/video/player';
 import '../../shared/flick-video-skin';
+import type {FlickVideoSkinElement} from '../../shared/flick-video-skin';
 import {AlertController} from '@ionic/angular/alert-controller';
 import {IonBackButton} from '@ionic/angular/ion-back-button';
 import {IonButton} from '@ionic/angular/ion-button';
@@ -36,10 +37,13 @@ import {arrowDownOutline, arrowUpOutline, checkmarkOutline, closeOutline, docume
 import {ulid} from 'ulid';
 import {AsyncPipe, DatePipe, DecimalPipe, NgClass} from '@angular/common';
 import {PomodoroTimerComponent} from '../../shared/pomodoro-timer.component';
+import {QuizComponent} from './quiz.component';
 import {ThemeMenuComponent} from '../../shared/theme-menu.component';
 import {Analytics, logEvent} from '@angular/fire/analytics';
 import {ConsentService} from '../../consent.service';
 import {SeekThumbnailCue, seekThumbnailCues} from './seek-thumbnails';
+// Used only inside @defer, so it stays in its own chunk with KaTeX and marked
+import {ModalDocumentComponent} from './modal-document.component';
 
 const IS_SAFARI = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
@@ -101,6 +105,8 @@ interface TextTrackStore {
         DecimalPipe,
         DatePipe,
         PomodoroTimerComponent,
+        ModalDocumentComponent,
+        QuizComponent,
     ]
 })
 export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
@@ -115,7 +121,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     private titleService = inject(Title);
     private originalTitle = this.titleService.getTitle();
 
-    @ViewChild('videoSkin') videoSkinElement!: ElementRef<HTMLElement>;
+    @ViewChild('videoSkin') videoSkinElement!: ElementRef<FlickVideoSkinElement>;
     @ViewChild('videoPlayer') videoPlayerElement!: ElementRef<HTMLElement>;
     readonly playbackRates = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
     // The current media element (replaces the v8 `Player` instance)
@@ -128,8 +134,13 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
     /** Thumbnails track of the current video in the player store */
     private seekThumbnails: { remove(): void } | null = null;
     currentVideo!: Lecture;
+    // The transcript is shown beside the video, in place of the video list. A signal, so that setting it after the
+    // disclaimer's await still re-renders the page (the app runs without zone.js).
+    documentDocked = signal(false);
     year: string | null = null;
     course: string | null = null;
+    /** From MDCU E-Learning, whose videos share the frame layout that Zoom to slide crops */
+    isRemote = false;
     courseId: string | null = null;
     videoIdFromSearch: string | null = null;
     private seekTimeFromSearch: number | null = null;
@@ -200,6 +211,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
                         }
                         this.year = courseData.category;
                         this.course = courseData.name;
+                        this.isRemote = courseData.isRemote;
                         this.titleService.setTitle(`${courseData.name} | ${this.originalTitle}`);
                         const videos = this.mergeVideoInfo(courseData.lectures, history?.records ?? {}, history?.evaluations ?? {});
                         this.canSortByDate = videos.filter(v => v.date).length > 1;
@@ -364,6 +376,7 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         this.mediaListeners = null;
         this.seekThumbnails?.remove();
         this.seekThumbnails = null;
+        this.videoSkinElement?.nativeElement.detachZoom?.();
         if (this.media) {
             try {
                 this.media.pause();
@@ -570,6 +583,8 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
             video.sources = h264Sources.length > 0 ? h264Sources : allSources;
         }
         this.currentVideo = video;
+        // The transcript beside the video belongs to the previous lecture
+        this.documentDocked.set(false);
         this.pendingSeekTime = seekTime;
         this.expectVideoTimeJump = true;
         this.isEvaluated = false;
@@ -646,31 +661,46 @@ export class CoursePage implements OnInit, AfterViewInit, OnDestroy {
         await modal.present();
     }
 
-    async openDocumentModal() {
+    async openDocument() {
         // Loaded on demand: the document viewer brings in KaTeX and marked.
-        const {confirmAiDisclaimer, ModalDocumentComponent} = await import('./modal-document.component');
+        const {confirmAiDisclaimer} = await import('./modal-document.component');
         if (!await confirmAiDisclaimer(this.alertController)) {
             return;
         }
-        const modal = await this.modalCtrl.create({
-            component: ModalDocumentComponent,
-            cssClass: 'modal-document',
-            componentProps: { video: this.currentVideo },
-        });
-        await modal.present();
         if (this.consentService.current === 'granted') {
             logEvent(this.analytics, 'view_transcript', {video_id: this.currentVideo.id, video_title: this.currentVideo.title});
         }
+        // Beside the video while the two columns sit side by side (Ionic's lg breakpoint), so it can be read during
+        // the lecture. Stacked columns would put it below the fold, so smaller screens get the full-screen modal.
+        if (matchMedia('(min-width: 992px)').matches) {
+            this.documentDocked.set(true);
+        } else {
+            await this.openDocumentModal();
+        }
+    }
+
+    async openDocumentModal(headingPath?: string) {
+        const {ModalDocumentComponent: component} = await import('./modal-document.component');
+        const modal = await this.modalCtrl.create({
+            component,
+            cssClass: 'modal-document',
+            componentProps: {video: this.currentVideo, headingPath},
+        });
+        await modal.present();
         const {role, data} = await modal.onDidDismiss<{seconds?: number}>();
         if (role === 'seek' && typeof data?.seconds === 'number') {
-            this.expectVideoTimeJump = false;
-            if (this.media) {
-                this.pendingSeekTime = this.media.readyState < 1 ? data.seconds : null;
-                this.media.currentTime = data.seconds;
-                void this.media.play()?.catch(() => undefined);
-            } else {
-                this.pendingSeekTime = data.seconds;
-            }
+            this.seekVideo(data.seconds);
+        }
+    }
+
+    seekVideo(seconds: number) {
+        this.expectVideoTimeJump = false;
+        if (this.media) {
+            this.pendingSeekTime = this.media.readyState < 1 ? seconds : null;
+            this.media.currentTime = seconds;
+            void this.media.play()?.catch(() => undefined);
+        } else {
+            this.pendingSeekTime = seconds;
         }
     }
 

@@ -24,6 +24,7 @@
     "@angular/router": "^22.3.2",
     "@angular/service-worker": "^22.3.2",
     "@ionic/angular": "^9.0.15",
+    "@panzoom/panzoom": "4.6.2",
     "@videojs/dash-video": "^10.8.0",
     "@videojs/hlsjs-video": "^10.8.0",
     "@videojs/html": "^10.8.0",

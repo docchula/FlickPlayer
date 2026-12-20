@@ -50,6 +50,30 @@ span.date-divider {
       scrollbar-gutter: stable;
       padding-right: 0.5rem;
     }
+
+    .document-docked app-modal-document {
+      height: 100%;
+    }
+  }
+}
+
+// The transcript beside the video takes the place of the video list
+.document-docked {
+  > :not(app-modal-document) {
+    display: none;
+  }
+
+  // For when the columns stack, such as after turning an iPad to portrait
+  app-modal-document {
+    height: 80vh;
+  }
+
+  // Each column scrolls by itself here, but touch screens such as an iPad also show the
+  // page's scrollbar beside the list's (#102). Hide the page's bar; the page still scrolls.
+  @media (hover: none) and (pointer: coarse) {
+    ion-content:has(.scroll-area)::part(scroll) {
+      scrollbar-width: none;
+    }
   }
 }
 

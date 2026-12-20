@@ -22,7 +22,7 @@
                     [defaultPlaybackRates]="playbackRates"
                     [hidden]="currentVideo && currentVideo.sources.length === 0"
                     (contextmenu)="preventMouseEvent($event)">
-                    <flick-video-skin #videoSkin class="html-video-skin"></flick-video-skin>
+                    <flick-video-skin #videoSkin class="html-video-skin" [attr.slide-zoom]="isRemote ? '' : null"></flick-video-skin>
                 </video-player>
                 @if (progressTimedOut) {
                 <ion-card color="danger">
@@ -56,7 +56,9 @@
                             Set playback speed
                         </ion-button>
                         @if (currentVideo.id && currentVideo.has_document) {
-                        <ion-button (click)="openDocumentModal()" fill="outline" size="small" class="set-playback-speed-button">
+                        <ion-button (click)="documentDocked() ? documentDocked.set(false) : openDocument()"
+                            [fill]="documentDocked() ? 'solid' : 'outline'" [attr.aria-pressed]="documentDocked()"
+                            size="small" class="set-playback-speed-button">
                             <ion-icon slot="start" name="document-text-outline"></ion-icon>
                             Transcript
                         </ion-button>
@@ -114,10 +116,19 @@
                 </ion-list>
                 }
                 }
+                @if (currentVideo?.id && currentVideo.has_document) {
+                <app-quiz [videoId]="currentVideo.id"></app-quiz>
+                }
                 <!-- Pomodoro Timer Widget -->
                 <app-pomodoro-timer></app-pomodoro-timer>
             </ion-col>
-            <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''">
+            <ion-col size="12" size-lg [ngClass]="currentVideo ? 'scroll-area' : ''" [class.document-docked]="documentDocked()">
+                @if (documentDocked()) {
+                @defer (on immediate) {
+                <app-modal-document [video]="currentVideo" [docked]="true" (closed)="documentDocked.set(false)"
+                    (fullScreen)="openDocumentModal($event)" (seekTo)="seekVideo($event)"></app-modal-document>
+                }
+                }
                 <div class="search-sort-bar">
                     <ion-searchbar (ionInput)="onSearchChange($event)"
                         placeholder="Search videos by title or lecturer..." debounce="300">

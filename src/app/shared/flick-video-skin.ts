@@ -2,6 +2,7 @@ import '@videojs/html/video/skin';
 import '@videojs/html/ui/playback-rate-button';
 import '@videojs/html/ui/menu-checkbox-item';
 import {VideoSkinElement} from '@videojs/html/video';
+import Panzoom, {PanzoomObject} from '@panzoom/panzoom';
 
 /**
  * The default `<video-skin>` with a playback rate button next to the settings button, so the speed can be changed
@@ -99,7 +100,24 @@ ${PAUSED_IDLE} :is(.video-controls-center, .video-controls-backdrop, .video-cont
 }
 `;
 
-const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
+const ZOOM_SLIDE_CONTROLS = `
+<button type="button" id="flick-zoom-slide-trigger" class="media-button video-controls-zoom-slide-button" aria-pressed="false" aria-label="Zoom to slide">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="media-button-icon-base" aria-hidden="true">
+<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+</svg>
+</button>
+<media-tooltip trigger="flick-zoom-slide-trigger" side="top" class="media-popup media-popup-safe-area media-popup-transition media-popup-surface media-tooltip">
+<span>Zoom to slide</span>
+</media-tooltip>`;
+
+// Free zoom (pinch, Ctrl/⌘ + scroll, drag) stays off until a student turns off Lock zoom, so it can't zoom by accident.
+const ZOOM_LOCK_ITEM = `
+<media-menu-checkbox-item checked id="flick-zoom-lock" class="media-menu-trigger-item flick-zoom-lock">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="media-menu-trigger-item-icon" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<span>Lock zoom</span>
+<media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
+</media-menu-checkbox-item>`;
+
 // Holding the video to speed it up stays off until a student turns it on, so a long press can't speed it up by accident.
 const HOLD_SPEED_ITEM = `
 <media-menu-checkbox-item id="flick-hold-speed" class="media-menu-trigger-item flick-hold-speed">
@@ -107,6 +125,8 @@ const HOLD_SPEED_ITEM = `
 <span>Hold for 2× speed</span>
 <media-menu-item-indicator force-mount class="media-menu-item-indicator"><media-icon name="check" class="media-menu-radio-item-icon"></media-icon></media-menu-item-indicator>
 </media-menu-checkbox-item>`;
+
+const INTERACTIVE_SELECTOR = 'button,input,select,textarea,a[href],[role="button"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[data-interactive]';
 const HOLD_STYLES = `
 :host([data-hold-enabled]) .media-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .flick-hold-speed[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
@@ -118,11 +138,27 @@ const HOLD_STYLES = `
 :host([data-hold-speed="3"]) .media-container::before { content: "3×"; }
 `;
 
+/*
+ * An E-Learning frame is 2:1. The lecturer fills the left third, and the 16:9 projector picture spans the rest of the
+ * width and the middle 3/4 of the height. Zoom to slide centres that picture (see #fitSlide): the 2:1 inline player fits
+ * it by height (4/3), a full screen no wider than 16:9 fits it by width (3/2). The clip hides the strip of the lecturer
+ * the 4/3 zoom leaves, until a free zoom or drag takes over.
+ */
+const ZOOM_SLIDE_STYLES = `
+:host(:not([slide-zoom])) .video-controls-zoom-slide-button { display: none; }
+.media-container > slot::slotted([data-zoom-slide]) { clip-path: inset(0 0 0 calc(100% / 3)); }
+.video-controls-zoom-slide-button[aria-pressed="true"] { background-color: var(--media-accent); color: var(--media-accent-foreground); }
+.flick-zoom-lock[aria-checked="true"] .media-menu-item-indicator { opacity: 1; }
+`;
+
 function createTemplate(): HTMLTemplateElement {
     const template = VideoSkinElement.template!.cloneNode(true) as HTMLTemplateElement;
     const controls = document.createElement('template');
-    controls.innerHTML = PLAYBACK_RATE_CONTROLS;
+    controls.innerHTML = PLAYBACK_RATE_CONTROLS + ZOOM_SLIDE_CONTROLS;
     template.content.querySelector('.video-controls-settings-button')!.before(controls.content);
+    const lock = document.createElement('template');
+    lock.innerHTML = ZOOM_LOCK_ITEM;
+    template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(lock.content);
     const holdItem = document.createElement('template');
     holdItem.innerHTML = HOLD_SPEED_ITEM;
     template.content.querySelector('.media-menu-resizable-popup > .media-menu-content')!.append(holdItem.content);
@@ -139,19 +175,48 @@ type HoldState = { phase: 'idle' } | { phase: 'pending'; timer: number; abort: A
 export class FlickVideoSkinElement extends VideoSkinElement {
     static override template = createTemplate();
     #hold: HoldState = {phase: 'idle'};
+    #panzoom: PanzoomObject | null = null;
+    #zoomAbort: AbortController | null = null;
+    #zoomLocked = true;
+    /** Zoom to slide is on, so the media is framed on the projector picture (and kept so as the player resizes) */
+    #slideZoomed = false;
 
     constructor() {
         super();
         if (!playbackRateSheet) {
             playbackRateSheet = new CSSStyleSheet();
-            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + HOLD_STYLES);
+            playbackRateSheet.replaceSync(PLAYBACK_RATE_STYLES + PAUSED_IDLE_STYLES + ZOOM_SLIDE_STYLES + HOLD_STYLES);
         }
         this.shadowRoot!.adoptedStyleSheets = [...this.shadowRoot!.adoptedStyleSheets, playbackRateSheet];
+        this.shadowRoot!.getElementById('flick-zoom-slide-trigger')!.addEventListener('click', () => {
+            const media = this.#mediaElement();
+            if (!this.#panzoom || !media) return;
+            if (this.#panzoom.getScale() > 1) {
+                this.#panzoom.reset({animate: false, contain: undefined});
+            } else {
+                this.#slideZoomed = true;
+                this.#fitSlide();
+            }
+            this.#syncZoomState();
+        });
+        this.shadowRoot!.getElementById('flick-zoom-lock')!.addEventListener('checked-change', (event) => {
+            this.#zoomLocked = (event as CustomEvent<{checked: boolean}>).detail.checked;
+            this.#syncZoomState();
+        });
         this.shadowRoot!.getElementById('flick-hold-speed')!.addEventListener('checked-change', (event) => {
             const enabled = (event as CustomEvent<{checked: boolean}>).detail.checked;
             this.toggleAttribute('data-hold-enabled', enabled);
             if (!enabled) this.#endHold();
         });
+        this.shadowRoot!.querySelector('slot:not([name])')!.addEventListener('slotchange', () => this.#attachZoom());
+        // Entering or leaving full screen changes how far Zoom to slide zooms in
+        new MutationObserver(() => this.#fitSlide())
+            .observe(this.shadowRoot!, {subtree: true, attributeFilter: ['data-fullscreen']});
+        this.addEventListener('wheel', (event) => {
+            if (!this.#panzoom || this.#zoomLocked || !(event.ctrlKey || event.metaKey)) return;
+            if (event.composedPath().some((n) => n instanceof Element && n.matches(INTERACTIVE_SELECTOR))) return;
+            this.#panzoom.zoomWithWheel(event);
+        }, {passive: false});
 
         // While paused, video.js treats the controls as visible, so its touch tap always hides them (again). When they
         // are hidden by PAUSED_IDLE_STYLES, take that tap over and show the controls instead. Listening on the shadow
@@ -176,8 +241,97 @@ export class FlickVideoSkinElement extends VideoSkinElement {
         }
     }
 
-    override disconnectedCallback() { this.#endHold(); super.disconnectedCallback(); }
-    #isPausedIdle(): boolean { return !!this.shadowRoot!.querySelector(PAUSED_IDLE); }
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#attachZoom();
+    }
+
+    override disconnectedCallback() {
+        this.#endHold();
+        this.detachZoom();
+        super.disconnectedCallback();
+    }
+
+    detachZoom() {
+        const media = this.#mediaElement() as HTMLElement | null;
+        this.#zoomAbort?.abort();
+        this.#zoomAbort = null;
+        this.#panzoom?.resetStyle();
+        this.#panzoom?.destroy();
+        this.#panzoom = null;
+        this.#endSlideZoom();
+        if (media) media.style.transform = '';
+        this.#syncZoomState();
+    }
+
+    #mediaElement(): Element | null {
+        return (this.shadowRoot!.querySelector('slot:not([name])') as HTMLSlotElement | null)?.assignedElements()[0] ?? null;
+    }
+
+    #attachZoom() {
+        this.detachZoom();
+        const media = this.#mediaElement() as HTMLElement | null;
+        if (!media?.isConnected || media.tagName === 'YOUTUBE-VIDEO') return;
+        this.#zoomAbort = new AbortController();
+        this.#panzoom = Panzoom(media, {
+            contain: 'outside', minScale: 1, maxScale: 4, panOnlyWhenZoomed: true, touchAction: 'pan-y', cursor: '',
+            handleStartEvent: (event) => {
+                if ((event as PointerEvent).pointerType === 'mouse' && (this.#panzoom?.getScale() ?? 1) > 1) event.preventDefault();
+            },
+        });
+        const signal = this.#zoomAbort.signal;
+        for (const type of ['panzoomzoom', 'panzoompan', 'panzoomreset'] as const) {
+            media.addEventListener(type, (event) => {
+                // A pinch, Ctrl/⌘ + wheel or drag (anything with an originalEvent) or a reset ends Zoom to slide
+                if (type === 'panzoomreset' || (event as CustomEvent<{originalEvent?: Event}>).detail?.originalEvent) {
+                    this.#endSlideZoom();
+                }
+                this.#syncZoomState();
+            }, {signal});
+        }
+        window.addEventListener('resize', () => this.#fitSlide(), {signal});
+        this.#syncZoomState();
+    }
+
+    /** Frames the projector picture of an E-Learning video, as described above ZOOM_SLIDE_STYLES */
+    #fitSlide() {
+        const media = this.#mediaElement() as HTMLElement | null;
+        if (!this.#slideZoomed || !this.#panzoom || !media) return;
+        const fullScreen = !!this.shadowRoot!.querySelector('.media-fullscreen-button[data-fullscreen]');
+        const scale = fullScreen && matchMedia('(max-aspect-ratio: 16/9)').matches ? 1.5 : 4 / 3;
+        this.#panzoom.zoom(scale, {animate: false, force: true});
+        // Panzoom applies scale(s) translate(x), so this moves the picture's centre (2/3 across) to the middle
+        this.#panzoom.pan(-media.offsetWidth / 6, 0, {animate: false, force: true, contain: undefined});
+        media.toggleAttribute('data-zoom-slide', true);
+    }
+
+    #endSlideZoom() {
+        this.#slideZoomed = false;
+        this.#mediaElement()?.removeAttribute('data-zoom-slide');
+    }
+
+    #syncZoomState() {
+        const zoomed = (this.#panzoom?.getScale() ?? 1) > 1;
+        // Locked, the browser keeps its own touch gestures over the video, as it did before free zoom
+        const locked = this.#zoomLocked;
+        this.#panzoom?.setOptions({disableZoom: locked, disablePan: locked, touchAction: locked ? '' : zoomed ? 'none' : 'pan-y'});
+        const lock = this.shadowRoot!.getElementById('flick-zoom-lock') as (HTMLElement & {disabled: boolean}) | null;
+        if (lock) lock.disabled = !this.#panzoom;
+        const label = zoomed ? 'Show whole video' : 'Zoom to slide';
+        const button = this.shadowRoot!.getElementById('flick-zoom-slide-trigger') as HTMLButtonElement | null;
+        if (button) {
+            button.disabled = !this.#panzoom;
+            button.setAttribute('aria-pressed', String(zoomed));
+            button.setAttribute('aria-label', label);
+        }
+        const tip = this.shadowRoot!.querySelector('media-tooltip[trigger="flick-zoom-slide-trigger"] span');
+        if (tip) tip.textContent = label;
+    }
+
+    #isPausedIdle(): boolean {
+        return !!this.shadowRoot!.querySelector(PAUSED_IDLE);
+    }
+
     #store(): SkinStore | undefined { return (this.closest('video-player') as (Element & { store?: SkinStore }) | null)?.store; }
 
     #startHold(event: PointerEvent) {

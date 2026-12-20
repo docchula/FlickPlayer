@@ -142,6 +142,71 @@ describe('ManService', () => {
         });
     });
 
+    describe('getVideo', () => {
+        const doc = {id: 7, document: '# Antibiotics'};
+
+        it('issues no request and does not cache null while no ID token is set', () => {
+            let result: unknown = 'unset';
+            service.getVideo('7').subscribe(v => result = v);
+            expect(result).toBeNull();
+            httpMock.expectNone(() => true);
+
+            service.setIdToken(VALID_TOKEN);
+            service.getVideo('7').subscribe(v => result = v);
+            httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: doc}});
+            expect(result).toEqual(doc);
+        });
+
+        describe('with a token', () => {
+            beforeEach(() => service.setIdToken(VALID_TOKEN));
+
+            it('shares one request between subscribers and replays it to later calls', () => {
+                const results: unknown[] = [];
+                service.getVideo('7').subscribe(v => results.push(v));
+                service.getVideo('7').subscribe(v => results.push(v));
+                const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
+                expect(req.request.body.variables).toEqual({id: '7'});
+                req.flush({data: {video: doc}});
+
+                service.getVideo('7').subscribe(v => results.push(v));
+                httpMock.expectNone(APP_ENDPOINT + 'graphql');
+                expect(results).toEqual([doc, doc, doc]);
+            });
+
+            it('caches each video separately', () => {
+                service.getVideo('7').subscribe();
+                httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: doc}});
+                service.getVideo('8').subscribe();
+                const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
+                expect(req.request.body.variables).toEqual({id: '8'});
+                req.flush({data: {video: {id: 8, document: '# Other'}}});
+            });
+
+            it('does not cache a response without a document, such as a GraphQL error', () => {
+                let result: unknown = 'unset';
+                service.getVideo('7').subscribe(v => result = v);
+                httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: null}, errors: [{message: 'Too many requests'}]});
+                expect(result).toBeNull();
+
+                service.getVideo('7').subscribe(v => result = v);
+                httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: doc}});
+                expect(result).toEqual(doc);
+            });
+
+            it('does not cache a failed request', () => {
+                let failed = false;
+                service.getVideo('7').subscribe({error: () => failed = true});
+                httpMock.expectOne(APP_ENDPOINT + 'graphql').flush('Too many requests', {status: 429, statusText: 'Too Many Requests'});
+                expect(failed).toBeTrue();
+
+                let result: unknown;
+                service.getVideo('7').subscribe(v => result = v);
+                httpMock.expectOne(APP_ENDPOINT + 'graphql').flush({data: {video: doc}});
+                expect(result).toEqual(doc);
+            });
+        });
+    });
+
     describe('getPlayStats', () => {
         const playStats = {
             from: '2025-10-11', to: '2026-10-10', updated_at: '2026-10-10T12:00:00+07:00',
@@ -204,6 +269,16 @@ describe('ManService', () => {
             const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
             expect(req.request.body.variables).toEqual({id: '42'});
             req.flush({data: {course: {id: '42', category: '1st year', name: 'Anatomy', videos: []}, streamKey: 'secret'}});
+        });
+
+        it('tells whether the course comes from MDCU E-Learning', done => {
+            service.getVideosInCourse(null, null, '42').subscribe(result => {
+                expect(result!.isRemote).toBeTrue();
+                done();
+            });
+            const req = httpMock.expectOne(APP_ENDPOINT + 'graphql');
+            expect(req.request.body.query).toContain('is_remote');
+            req.flush({data: {course: {id: '42', category: '1st year', name: 'Anatomy', is_remote: true, videos: []}, streamKey: 'secret'}});
         });
 
         it('maps an unknown course to null', done => {
